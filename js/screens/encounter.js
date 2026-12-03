@@ -552,6 +552,19 @@ function linkedSubstep(stepId) {
   return step?.substeps?.some((substep) => substep.id === asked) ? asked : firstSubstep(step);
 }
 
+/*
+ * AND THE THIRD HALF: WHICH TEMPLATE THE REPORT OPENS ON.
+ *
+ * `&type=EGD` or `&type=Sigmoidoscopy` on the procedure-report link opens the
+ * report on that template rather than on Colonoscopy, so a reviewer can be
+ * sent straight to the form they are meant to look at instead of being told
+ * which tab to press. Set before anything renders, because the report reads
+ * the template while it is first drawn. Believed only if it names a template
+ * that exists — setProcedureReportType falls back to the first one otherwise,
+ * the same forgiveness the step and doc halves above extend to an old link.
+ */
+if (searchParams.has('type')) setProcedureReportType(searchParams.get('type'));
+
 const state = {
   /* Which step is open in the rail and showing in the centre column. */
   step: linkedStep(),
