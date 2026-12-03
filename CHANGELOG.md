@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### The procedure report has Colonoscopy, EGD and Sigmoidoscopy templates
+
+- **A template strip tops the Procedure report.** Colonoscopy, EGD and
+  Sigmoidoscopy each ask their own Procedure Details: EGD asks Extent of
+  Examination and Gastric Retroflexion and drops bowel preparation;
+  Sigmoidoscopy asks Depth Reached, Abdominal compression and Retroflexion.
+- **Findings are recorded on each template's own diagram.** An upper-GI
+  diagram for EGD and a distal-colon diagram for Sigmoidoscopy, each with
+  its own clickable segments.
+- **The Timings card and the Narrative note follow the template.** On EGD
+  and Sigmoidoscopy the middle mark reads "Furthest point reached" rather than
+  "Caecum reached", the note names the examination actually chosen, and the
+  six-minute withdrawal standard is quoted only on a colonoscopy.
+- "Procedures performed" now sits in a collapsible **Procedures & Modifiers**
+  card. The existing Specimens table stays the one list of jars on every
+  template.
+
 ### The chart shows a patient's next two appointments
 
 - The **Future Appointments** card on the chart's Clinical board lists at

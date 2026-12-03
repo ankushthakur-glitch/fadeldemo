@@ -650,9 +650,42 @@ export const MEDICATION_ALLERGY_RULES = {
   },
 };
 
-export const MEDICATION_ROUTES = ['IV', 'IM', 'PO', 'SL', 'Topical', 'PR'];
+/**
+ * AUDIT: gap report row 20. Dev's five routes are IV, IM, Oral, Sublingual,
+ * Inhalation. The record keeps storing the short code — "PO" and "SL" are
+ * what gets charted and what a clinician reading the row back expects, the
+ * same reasoning `js/screens/clinic-visit.js`'s own ROUTE_LABELS map already
+ * follows for this exact field — and MEDICATION_ROUTE_LABELS below is what
+ * the form and the log table display instead of the code. "Topical" and
+ * "PR" are UI extras Dev's list does not carry; kept, not removed, and
+ * marked in the label map.
+ */
+export const MEDICATION_ROUTES = ['IV', 'IM', 'PO', 'SL', 'Inhalation', 'Topical', 'PR'];
+
+/** What each code in MEDICATION_ROUTES reads as — see the note above it. */
+export const MEDICATION_ROUTE_LABELS = {
+  IV: 'IV',
+  IM: 'IM',
+  PO: 'Oral',
+  SL: 'Sublingual',
+  Inhalation: 'Inhalation',
+  Topical: 'Topical', // AUDIT: not in Dev
+  PR: 'PR', // AUDIT: not in Dev
+};
+
+/**
+ * AUDIT: gap report row 22. Dev's categories are Sedation, Analgesic,
+ * Antibiotic, Reversal Agent, Emergency — "Emergency" was missing here.
+ * "antiemetic" and "other" are UI extras, kept and marked.
+ */
 export const MEDICATION_CATEGORIES = [
-  'sedation', 'analgesic', 'antiemetic', 'reversal', 'antibiotic', 'other',
+  'sedation',
+  'analgesic',
+  'antiemetic', // AUDIT: not in Dev
+  'reversal',
+  'antibiotic',
+  'emergency',
+  'other', // AUDIT: not in Dev
 ];
 
 /**
@@ -697,23 +730,63 @@ export const IV_SOLUTIONS = [
   { time: '08:01:00', solution: 'Sodium chloride 0.9%', volume: '500', rate: '125', status: 'Active' },
 ];
 
-/** Standing rates, in ml/h. Volume is typed — bags come in sizes the list
- *  would only ever be a subset of. */
-export const IV_RATES = ['50', '75', '100', '125', '150', '200'];
+/**
+ * Standing rates, in ml/h, plus the two words Dev charts a rate as more often
+ * than any number on this list — "Wide open" and "TKO" (to keep open) are
+ * standing orders in their own right, not numbers somebody forgot to convert,
+ * and a nurse who cannot record either as what was actually ordered is left
+ * typing a number nobody said. Volume itself is still typed rather than
+ * picked from a list — bags come in sizes this list would only ever be a
+ * subset of.
+ */
+export const IV_RATES = ['Wide open', 'TKO', '50', '75', '100', '125', '150', '200', '250'];
 
+/**
+ * AUDIT: three options Dev carries that this list did not — D5NS, D5LR, and a
+ * free-text Other (gap report row 13). A case ordered on either dextrose/
+ * saline combination, or on a solution outside this closed list altogether,
+ * had nowhere to be charted. `Other` follows the same typed-escape-hatch
+ * pattern as Colon Preparation's `Other` field in data/pre-check.js — a
+ * select stays a closed list for the common case, and the one case it cannot
+ * name is typed rather than silently rounded to the nearest option. See
+ * `solutionOther` on the `iv` log in js/lib/encounter-logs.js for the field
+ * it reveals.
+ */
 export const IV_SOLUTION_TYPES = [
   'Sodium chloride 0.9%',
   'Lactated Ringer’s',
   'Dextrose 5% in water',
+  'Dextrose 5% in 0.9% saline (D5NS)',
+  'Dextrose 5% in Lactated Ringer’s (D5LR)',
   'Sodium chloride 0.45%',
+  'Other',
 ];
 
 export const OXYGEN_LOG = [
   { time: '08:04:00', delivery: 'Nasal cannula', flow: '2', status: 'Active' },
 ];
 
+/**
+ * AUDIT: four delivery methods Dev carries that this list did not — Venturi,
+ * High-Flow NC, BiPAP and CPAP (gap report row 15). A case escalated past a
+ * simple face mask had nothing on this list to record it against.
+ *
+ * "Room air" stays — AUDIT: not in Dev. Dev's oxygen-administration dialog
+ * has no such option at all, which reads as the dialog being for DELIVERED
+ * oxygen only; "Room air" more likely belongs on a baseline-vitals "oxygen
+ * delivery" question than on this therapeutic log. Kept rather than removed
+ * because removing it was not asked for and a nurse may still want to log
+ * that a patient who was on oxygen has been stepped back down to none.
+ */
 export const OXYGEN_DELIVERY = [
-  'Nasal cannula', 'Simple face mask', 'Non-rebreather mask', 'Room air',
+  'Nasal cannula',
+  'Simple face mask',
+  'Non-rebreather mask',
+  'Venturi mask',
+  'High-flow nasal cannula',
+  'BiPAP',
+  'CPAP',
+  'Room air', // AUDIT: not in Dev
 ];
 
 /* --- Post-procedure: the Aldrete score --------------------------------------- */
@@ -1197,11 +1270,20 @@ export const SPECIMEN_LOG = [
   { pot: 3, site: 'Oesophagus ×4', sent: '05 Aug 09:40', lab: 'Informed Diagnostics', status: 'In transit', told: '' },
 ];
 
+/**
+ * AUDIT: Dev's exact vocabulary (gap report rows 45-46) — see the matching
+ * note on COMPLICATION_TYPES in data/complications.js, which this encounter
+ * log shared almost no overlap with before this change (only "Perforation"
+ * and "Other" were common to all three lists). "Bleeding requiring
+ * intervention" becomes the plain "Bleeding" Dev charts it as; "Oversedation
+ * — reversal agent given" and "Unplanned admission" have no fixture rows
+ * recorded against this log (`seed: []` below), so there is nothing to remap.
+ */
 export const COMPLICATION_TYPES = [
-  'Bleeding requiring intervention',
+  'Bleeding',
   'Perforation',
-  'Oversedation — reversal agent given',
-  'Cardiopulmonary event',
-  'Unplanned admission',
+  'Infection',
+  'Hospital Admission',
+  'Mortality',
   'Other',
 ];

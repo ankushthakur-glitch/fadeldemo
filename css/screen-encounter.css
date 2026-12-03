@@ -2180,6 +2180,105 @@ p.encv__alert-by {
 }
 .encv__doc-section:last-child { margin-bottom: 0; }
 
+/*
+ * AUDIT: the procedure report's own Colonoscopy/EGD/Sigmoidoscopy strip (gap
+ * report row 36) — see typeTabsMarkup in js/screens/encounter.js. Not a
+ * `.encv__doc-section` itself, because Dev's screenshots show it sitting
+ * directly under the document's Print/View PDF toolbar rather than boxed
+ * like the cards below it; it borrows the same `--encv-section-gap` so the
+ * spacing above the first real card reads as one rhythm rather than two.
+ */
+/*
+ * PINNED WHILE THE REPORT SCROLLS UNDER IT.
+ *
+ * #docBody is the scroll container — it carries its own `overflow-y: auto`
+ * (see .encv__body) rather than the page or `.encv__main` scrolling — and
+ * this strip is its first child, so `position: sticky` has exactly the
+ * straightforward case it needs: the sticky element and the scrolling
+ * ancestor are immediate parent/child, nothing between them with its own
+ * overflow to break it. #docAlerts, the band above this one, never needed
+ * the same treatment — it is rendered OUTSIDE #docBody entirely (see its own
+ * note in screens/encounter.html) and so was never part of the scrolling
+ * content to begin with.
+ *
+ * The negative margin pulls the strip out to #docBody's own padding edges —
+ * full width, covering what would otherwise be a gap of padding down each
+ * side that scrolled content could show through — and the matching padding
+ * puts that inset back for the strip's own content. `top` is the mirror of
+ * the negative top margin, so the strip settles flush with the scrollport's
+ * top edge instead of leaving a sliver of #docBody's own padding above it on
+ * every scroll. The background and the rule under it are what keep a card
+ * scrolling up from showing through or butting straight up against the tabs
+ * with no edge between them.
+ */
+.encv__report-type {
+  position: sticky;
+  top: calc(-1 * var(--space-6));
+  z-index: 2;
+  margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) var(--encv-section-gap);
+  padding: var(--space-6) var(--space-6) var(--space-5);
+  background-color: var(--color-bg-surface);
+  border-bottom: var(--border-width-thin) solid var(--color-border-subtle);
+}
+.encv__report-type .encv__doc-legend {
+  padding-left: 0;
+  padding-right: 0;
+  padding-bottom: 0;
+}
+
+/*
+ * AUDIT: the "Procedures & Modifiers" merge and the unwrapped Indication
+ * fields (gap report row 36, the section-structure correction against a
+ * live-UI vs Dev-PDF comparison) — see mergedSectionMarkup and the `bare`
+ * branch of docSectionMarkup in js/screens/encounter.js.
+ */
+
+/* A bare section carries the same left/right inset a card's own content
+   does, so a field with no card around it still lines up with the cards
+   above and below it rather than sitting flush with the page edge. */
+.encv__doc-bare {
+  margin-bottom: var(--encv-section-gap);
+  padding: 0 var(--encv-section-inset);
+}
+.encv__doc-bare:last-child { margin-bottom: 0; }
+
+/* The collapsible card's own legend is a <button> standing in for the plain
+   <h3> every other card uses, so it inherits that rule's flex/padding/type
+   and only has to add what makes it a control: full width so the caret
+   lands at the right edge, no border or fill of its own, the pointer that
+   says it does something. */
+.encv__doc-legend--collapsible {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* The title itself, not `justify-content: space-between` on the button —
+   the legend's own brand-coloured mark (`.encv__doc-legend::before`) is a
+   flex item too, so `space-between` across all three (mark, title, caret)
+   spaces them evenly instead of pinning the caret to the far edge, and the
+   title ends up stranded in the middle of the card. Growing the title alone
+   fills exactly the gap between the mark and the caret and leaves both
+   where every other card's title and the Set Defaults button already sit. */
+.encv__doc-legend-text {
+  flex: 1;
+}
+
+.encv__doc-subsection + .encv__doc-subsection {
+  margin-top: var(--encv-section-lead);
+}
+
+.encv__doc-subtitle {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-secondary);
+}
+
 .encv__doc-legend {
   display: flex;
   align-items: center;
@@ -3101,6 +3200,88 @@ p.encv__alert-by {
 
 @media (max-width: 60rem) {
   .encv__rec-criteria-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ============================================================================
+   NURSING TIMES — client feedback. Four lines, three of them editable via
+   their own pencil, built to the client's own reference card. The row/edit
+   shape is the pre-procedure checklist's "Time In Room" widget
+   (.pck__row/.pck__time-edit in css/screen-pre-check.css) carried over
+   rather than re-invented — see the note over paintTimes in
+   js/screens/encounter.js.
+   ========================================================================= */
+
+.encv__nt-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.encv__nt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.encv__nt-label {
+  font-size: var(--font-size-body);
+  color: var(--color-text-secondary);
+}
+.encv__nt-label strong {
+  margin-left: var(--space-2);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-numeric);
+  font-variant-numeric: tabular-nums;
+}
+
+.encv__nt-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.encv__nt-edit-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-9);
+  height: var(--space-9);
+  border: var(--border-width-thin) solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+}
+.encv__nt-edit-btn:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
+.encv__nt-edit-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.encv__nt-edit {
+  flex-basis: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+}
+.encv__nt-edit ui-input { flex: 1; min-width: 0; max-width: 12rem; }
+
+/* The one line nobody edits — set apart in the brand/accent ink, monospace
+   like every other computed figure on this run (see .encv__rec-latest's own
+   score line), so the eye reads it as "the system worked this out" rather
+   than as a fourth answer typed the same way the three above it were. */
+.encv__nt-computed {
+  margin-left: var(--space-2);
+  color: var(--color-brand-text);
+  font-family: var(--font-family-numeric);
+  font-variant-numeric: tabular-nums;
+}
+
+.encv__nt-auto-note {
+  margin-left: var(--space-2);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-tertiary);
 }
 
 /* ============================== THE COMMIT =============================== */

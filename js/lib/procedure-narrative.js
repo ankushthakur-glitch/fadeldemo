@@ -151,16 +151,25 @@ export function narrativeBlocks(report) {
   if (t.scopeIn && t.scopeOut) {
     timingLines.push(sentence(`The scope was passed at ${t.scopeIn} and withdrawn at ${t.scopeOut}`));
   }
+  /* The landmark the insertion is timed to. The caecum on a colonoscopy; on
+     an EGD or a sigmoidoscopy there is no caecum to reach, and a note that
+     claimed one would be a note nobody could sign — see `landmark` in
+     narrativeContext (js/screens/encounter.js), which names it per template. */
+  const landmark = report.landmark ?? 'the caecum';
   if (t.insertion !== null && t.insertion !== undefined) {
-    timingLines.push(sentence(`Insertion to the caecum took ${durationLabel(t.insertion)}`));
+    timingLines.push(sentence(`Insertion to ${landmark} took ${durationLabel(t.insertion)}`));
   }
+  /* The six-minute withdrawal standard is a colonoscopy quality measure
+     (adenoma detection depends on it). Quoting it against a stomach would
+     invent a standard, so it is only stated where it applies. */
+  const standard = report.withdrawalStandard !== false;
   if (t.withdrawal !== null && t.withdrawal !== undefined) {
     /* Stated with the standard it is read against, because the number on its
        own means nothing to a reader who does not already know the six. */
     timingLines.push(
       sentence(
         `Withdrawal time was ${durationLabel(t.withdrawal)}${
-          t.withdrawalShort
+          t.withdrawalShort && standard
             ? `, below the ${WITHDRAWAL_TARGET_MINUTES}-minute standard for a screening examination`
             : ''
         }`
@@ -171,7 +180,7 @@ export function narrativeBlocks(report) {
        withdrawal time reads as one where nobody thought to measure it; this
        reads as one where the caecal time is missing, which is the actual
        state and is fixable. */
-    timingLines.push('Withdrawal time cannot be stated — no caecal time was recorded.');
+    timingLines.push(`Withdrawal time cannot be stated — no time was recorded for reaching ${landmark}.`);
   }
   add('timings', 'Timings', timingLines);
 

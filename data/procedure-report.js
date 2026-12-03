@@ -427,6 +427,42 @@ export const COLONOSCOPY_PROCEDURE_DETAILS = [
   },
 ];
 
+/**
+ * The three tabs the procedure report itself splits into.
+ *
+ * AUDIT: Dev's report is three separate tabs, each asking a different
+ * Procedure Details field set — EGD gets an Extent of Examination row instead
+ * of Depth Reached, Colonoscopy alone gets AI Used, and Distension Method is
+ * worded "Water exchange" on Colon/Sig and "Water immersion" on EGD. Before
+ * this list existed the document had no type at all and always rendered the
+ * colonoscopy-shaped form regardless of what was booked (gap report row 36).
+ * `js/lib/encounter-docs.js` is what actually switches the 'details' section's
+ * fields on this value — see PROCEDURE_DETAILS_BY_TYPE there.
+ */
+export const PROCEDURE_REPORT_TYPES = ['Colonoscopy', 'EGD', 'Sigmoidoscopy'];
+
+/**
+ * Sigmoidoscopy's own Procedure Details — the colonoscopy list, trimmed to
+ * what a sigmoidoscope can actually reach.
+ *
+ * A flexible sigmoidoscope does not pass the splenic flexure, so everything
+ * proximal to it on COLONOSCOPY_PROCEDURE_DETAILS's Depth Reached list
+ * (terminal ileum through the hepatic flexure) is not an answer a
+ * sigmoidoscopy case can honestly give — offering it invites a depth that was
+ * never reached being ticked because it was on the list. AI Used is dropped
+ * for the same reason EGD never carried it: Dev scopes that row to the
+ * colonoscopy tab alone. Everything else — position, distension, difficulty,
+ * landmarks, outcome, retroflexion, tolerance — is the same question on a
+ * shorter scope, so it is read off the colonoscopy list rather than retyped.
+ */
+export const SIGMOIDOSCOPY_PROCEDURE_DETAILS = COLONOSCOPY_PROCEDURE_DETAILS
+  .filter((detail) => detail.id !== 'aiUsed')
+  .map((detail) =>
+    detail.id === 'depth'
+      ? { ...detail, options: ['Splenic flexure', 'Descending colon', 'Sigmoid colon', 'Rectum'] }
+      : detail
+  );
+
 export const COLONOSCOPY_BOWEL_PREP_TYPES = [
   'Quality Assessment',
   'Boston Bowel Prep Score',

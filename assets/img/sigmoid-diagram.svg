@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 1400" width="700" height="1400" role="img"
+  aria-labelledby="sigmoidDiagramTitle">
+  <title id="sigmoidDiagramTitle">Anatomical diagram of the distal colon, as far as a flexible sigmoidoscope
+    reaches: splenic flexure, the three parts of the descending colon, sigmoid colon and rectum.</title>
+
+  <!-- AUDIT: Dev's own illustration, extracted verbatim from its DOM (gap
+       report row 36) — unlike the EGD diagram this organ's artwork was
+       visible and complete rather than an invisible overlay over an image
+       this repo does not have, so it is reproduced exactly rather than
+       redrawn: same six paths, same fill, same stroke, same two divider
+       lines marking where the descending colon's three sub-segments meet.
+       Fill/stroke are Dev's own colours (#F5E0D8 / #A07060) rather than
+       substituted tokens — this file, like colon-diagram.png and
+       egd-diagram.svg beside it, is a drawing rather than themed chrome, and
+       an organ that shifts colour with the product's theme would be the odd
+       one out among the three.
+
+       SIGMOID_SEGMENTS in data/colon-findings.js is what turns these six
+       shapes into six clickable regions — see the hotspot overlay mechanism
+       in js/lib/segment-findings.js, the same one every diagram on this
+       screen uses. The hotspot boxes there are the exact bounding box of
+       each path below, so nothing about this file needs to change for the
+       regions to land on it correctly. -->
+  <path d="M100,100 C160,96 240,94 320,92 C380,90 420,94 440,104 C460,114 468,132 468,156 L388,156 C388,138 382,126 368,118 C354,110 320,108 280,110 C220,112 160,116 100,120 Z" fill="#F5E0D8" stroke="#A07060" stroke-width="3"></path>
+  <path d="M388,156 C390,200 392,250 392,310 C392,350 391,380 390,410 L468,410 C469,380 470,350 470,310 C470,250 468,200 468,156 Z" fill="#F5E0D8" stroke="#A07060" stroke-width="3"></path>
+  <path d="M390,410 C388,460 386,510 386,560 C386,600 387,630 388,660 L466,660 C465,630 464,600 464,560 C464,510 466,460 468,410 Z" fill="#F5E0D8" stroke="#A07060" stroke-width="3"></path>
+  <path d="M388,660 C390,710 392,760 394,800 C396,830 398,850 400,870 L478,870 C476,850 474,830 472,800 C470,760 468,710 466,660 Z" fill="#F5E0D8" stroke="#A07060" stroke-width="3"></path>
+  <path d="M400,870 C396,900 380,930 356,956 C332,982 300,1002 268,1018 C236,1034 208,1048 188,1068 C168,1088 160,1112 164,1138 L242,1138 C238,1118 244,1100 260,1084 C276,1068 300,1054 332,1038 C364,1022 396,1002 420,976 C444,950 460,920 478,870 Z" fill="#F5E0D8" stroke="#A07060" stroke-width="3"></path>
+  <path d="M164,1138 C158,1172 152,1212 152,1252 C152,1290 160,1320 172,1340 C182,1356 194,1362 206,1362 C218,1362 230,1356 240,1340 C252,1320 260,1290 260,1252 C260,1212 254,1172 242,1138 Z" fill="#F5E0D8" stroke="#A07060" stroke-width="3"></path>
+  <line x1="388" y1="410" x2="468" y2="410" stroke="#4B5563" stroke-width="1.5" stroke-dasharray="6 4"></line>
+  <line x1="388" y1="660" x2="466" y2="660" stroke="#4B5563" stroke-width="1.5" stroke-dasharray="6 4"></line>
+</svg>

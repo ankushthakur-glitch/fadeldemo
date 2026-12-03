@@ -87,7 +87,7 @@ import { PRACTICE_PROFILES } from '../../data/practice.js';
    report's photo card has always used rather than a number written here: a cap
    that differs between two screens is a cap nobody can state. */
 import { EGD_MAX_PHOTOS as DOC_MAX_PHOTOS } from '../../data/procedure-intra.js';
-import { REPORT_STAFF } from '../../data/procedure-report.js';
+import { REPORT_STAFF, PROCEDURE_REPORT_TYPES } from '../../data/procedure-report.js';
 import { providerById, typeById, procedureById } from '../../data/schedule.js';
 import { findAppointment } from '../../data/appointment-store.js';
 import { DIRECTORY } from '../../data/directory.js';
@@ -128,7 +128,12 @@ import {
 /* The other half: everything that is a form rather than a table — the consents,
    the assessments, the discharge summary. See that file's header for why the
    two are declared separately. */
-import { ENCOUNTER_DOCS as BASE_ENCOUNTER_DOCS } from '../lib/encounter-docs.js';
+import {
+  ENCOUNTER_DOCS as BASE_ENCOUNTER_DOCS,
+  setProcedureReportType,
+  getProcedureReportType,
+  PROCEDURE_DETAILS_BY_TYPE,
+} from '../lib/encounter-docs.js';
 /*
  * THE SPECIMEN TABLE, WHICH WAS THE REBUILD'S OPENING ARGUMENT.
  *
@@ -170,7 +175,8 @@ import { findingsHtml, wireFindings, findingSummary } from '../lib/segment-findi
    twice — for the `findings` field the impression seeds from, and for the note
    that prints — and two copies of it would be two accounts of one polyp. */
 import { narrateFindings, narrativeBlocks, narrativeText } from '../lib/procedure-narrative.js';
-import { COLON_SEGMENTS, COLON_FINDING_TYPES } from '../../data/colon-findings.js';
+import { COLON_SEGMENTS, COLON_FINDING_TYPES, SIGMOID_SEGMENTS } from '../../data/colon-findings.js';
+import { EGD_SEGMENTS, EGD_FINDING_TYPES } from '../../data/egd-findings.js';
 /* The right rail: the fourteen clinical sections, the cards they sit in and the
    copy controls on them. Shared with the clinic visit, which mounts the same
    rail in the same place — see the note at the head of that module. */
@@ -349,8 +355,20 @@ const NARRATIVE_SECTION = {
 /** The shared specs, with this screen's own cards folded into the report. */
 function reportDocs(base) {
   const report = base['procedure-report'];
-  const at = report.sections.findIndex((section) => section.id === 'findings');
-  const sections = [...report.sections];
+  /*
+   * THE SHARED SPEC'S OWN BIOPSY LOG IS LEFT OUT.
+   *
+   * The EGD and Sigmoidoscopy templates arrived from the upstream build along
+   * with a "Biopsies / Specimens" log card, which upstream renders off a
+   * `biopsies` spec in its encounter logs. This screen already has its answer
+   * to that question — the specimen table spliced in under Findings below, a
+   * jar linked to the finding it came off — and two cards each claiming to be
+   * the case's list of specimens would be two lists free to disagree. So the
+   * upstream card is filtered out here, the same place the specimen table is
+   * folded in, and the shared declaration is left as it came.
+   */
+  const sections = report.sections.filter((section) => section.id !== 'biopsies');
+  const at = sections.findIndex((section) => section.id === 'findings');
   sections.splice(at + 1, 0, SPECIMEN_SECTION);
 
   /*
@@ -1418,9 +1436,15 @@ function paintWork() {
     : '';
 
   if (step.id === 'checklist') paintChecklist();
-  /* Not a log any more — see the header above paintToRecovery. */
+  /* Neither is a log any more — see the headers above paintTimes and
+     paintToRecovery. */
+  else if (sub?.id === 'times') paintTimes();
   else if (sub?.id === 'to-recovery') paintToRecovery();
-  else if (sub && ENCOUNTER_LOGS[sub.id]) paintLog(sub.id);
+  else if (sub && ENCOUNTER_LOGS[sub.id]) {
+    paintLog(sub.id);
+    /* Post-procedure's three logs share one footer — see paintPostProcedureFoot. */
+    if (step.id === 'post-procedure') paintPostProcedureFoot();
+  }
   else if (sub && ENCOUNTER_DOCS[sub.id]) paintDocument(sub.id);
   else if (ENCOUNTER_DOCS[step.id]) paintDocument(step.id);
   else paintPlaceholder(step, sub);
@@ -1576,6 +1600,11 @@ function valuesFor(id) {
         if (String(source[key] ?? '').trim()) values[key] = source[key];
       });
     }
+
+    /* `typeTabs` answers a field (procedureType) without declaring one in
+       `fields` — the loop above never sees it, so it is seeded here instead,
+       from whichever tab the strip currently shows. */
+    if (section.typeTabs) values.procedureType = getProcedureReportType();
   });
   docValues[id] = values;
   return values;
@@ -1637,6 +1666,46 @@ const DIAGRAMS = {
     alt:
       'Anatomical diagram of the large bowel, labelled: cecum, appendix, ascending colon, ' +
       'transverse colon, descending colon, sigmoid colon, rectum and anus.',
+  },
+  /* AUDIT: the EGD tab's own diagram (gap report row 36's "Skipped" note,
+     now built, then rebuilt twice more — first to Dev's real 12-segment
+     hotspot markup with a hand-drawn stand-in illustration, now to Dev's
+     actual illustration once the user found it. assets/img/egd-diagram.png
+     is Dev's own exported PNG (downloaded once rather than hotlinked to its
+     dev site — every other diagram on this screen is a local asset and a
+     prototype that is otherwise served with no network dependency should
+     not gain its one exception here), replacing a drawing of this repo's
+     own that existed only because Dev's hotspots had no image under them
+     the first time. EGD_SEGMENTS' hotspot boxes are Dev's own 652×611
+     polygon coordinates converted straight to percentages — see the note
+     at the top of data/egd-findings.js — rather than estimated against
+     that stand-in, so the hotspots now land on the real anatomy exactly
+     where Dev's own overlay does. */
+  egd: {
+    segments: EGD_SEGMENTS,
+    types: EGD_FINDING_TYPES,
+    image: '../assets/img/egd-diagram.png',
+    alt:
+      'Anatomical diagram of the upper gastrointestinal tract: the esophagus, stomach and the ' +
+      'four parts of the duodenum.',
+  },
+  /* AUDIT: the Sigmoidoscopy tab's own diagram — Dev's own illustration,
+     extracted verbatim (gap report row 36), not the earlier pass's filter
+     of COLON_SEGMENTS down to four distal entries. SIGMOID_SEGMENTS in
+     data/colon-findings.js carries Dev's exact six regions — Splenic
+     flexure and the descending colon's three named parts are not in
+     COLON_SEGMENTS at all, and Dev's list has no "Anus" of its own, so a
+     filter of the colon's eight could never have produced it. The finding
+     TYPES are still the colon's own, unfiltered: a sigmoid polyp and a
+     transverse-colon polyp are the same finding, recorded the same way, so
+     there is no second type list to keep in step with the first. */
+  sigmoid: {
+    segments: SIGMOID_SEGMENTS,
+    types: COLON_FINDING_TYPES,
+    image: '../assets/img/sigmoid-diagram.svg',
+    alt:
+      'Anatomical diagram of the distal colon, as far as a flexible sigmoidoscope reaches: ' +
+      'splenic flexure, the three parts of the descending colon, sigmoid colon and rectum.',
   },
 };
 
@@ -2122,6 +2191,84 @@ function applyFieldReveals(spec, values) {
   );
 }
 
+/**
+ * Redraw every part of the procedure report that depends on its own
+ * Procedure Type tab — the heading under the strip, the Procedure Details
+ * card (PROCEDURE_DETAILS_BY_TYPE), the Bowel Preparation fields on
+ * Indication and preparation (Colonoscopy/Sigmoidoscopy only), the Findings
+ * diagram (DIAGRAM_BY_TYPE — colon, egd or sigmoid), and the
+ * Biopsies/Specimens card's "{Type}" title.
+ *
+ * Each card is rebuilt on its own rather than through a full paintDocument(id),
+ * the same discipline mountDiagram and mountIcdField already follow for the
+ * fields beside them: a full repaint would tear down and re-add the
+ * document's delegated `ui-change`/`ui-input`/`ui-click` listeners on
+ * `docBody` a second time, and re-mount the diagram, the ICD search, the
+ * Biopsies log table and the photo grid mid-sitting. Switching tabs is a
+ * rare, deliberate action, not something that should cost the rest of the
+ * page its state — the Biopsies log in particular is left entirely alone
+ * here, because re-rendering its section would rebuild the table a nurse may
+ * already have rows in.
+ *
+ * Any key a field list no longer holds is left in `values` rather than
+ * deleted — a Depth Reached answered under Colonoscopy and then hidden by a
+ * switch to EGD is not a fact that stops being true, and nothing downstream
+ * reads a key that is not on the type's own field list anyway. Findings are
+ * the one exception worth naming rather than just covering by the same rule:
+ * the diagram field's store (diagramStoreFor) is keyed by field KEY
+ * ('findings'), not by which organ it was recording against, so a finding
+ * placed on the colon diagram and then exposed by a switch to EGD reappears
+ * as a pin with no segment this diagram recognises. Switching type after
+ * findings are already on the sheet is rare enough, and wrong enough on its
+ * own, that this does not try to migrate or clear them — the prose on the
+ * report (`values.findings`) is what actually prints, and that is untouched
+ * by a tab press either way.
+ */
+function refreshProcedureReportForType(id, values) {
+  const spec = ENCOUNTER_DOCS[id];
+
+  const heading = el('docBody')?.querySelector('[data-testid="encv--report-type-heading"]');
+  if (heading) heading.textContent = `${getProcedureReportType()} Report`;
+
+  ['details', 'indication', 'findings'].forEach((sectionId) => {
+    const section = spec.sections.find((s) => s.id === sectionId);
+    const host = el('docBody')?.querySelector(`[data-testid="encv--section-${sectionId}"]`);
+    if (!section || !host) return;
+
+    host.outerHTML = docSectionMarkup(section, values, id);
+
+    (section.fields ?? []).forEach((field) => {
+      if (field.type === 'select') {
+        customElements.whenDefined('ui-select').then(() => {
+          const node = el(`docf-${field.key}`);
+          if (!node) return;
+          node.options = ['', ...field.options];
+          node.value = values[field.key] ?? '';
+        });
+      }
+      /* The ICD search panel on Indication and preparation maintains its own
+         answer and binds its own listeners (mountIcdField) rather than
+         carrying `data-doc-field` — rebuilding its section's markup above
+         re-creates its DOM with nothing wired to it until this re-mounts it,
+         the same thing paintDocument's own MOUNTS pass does on first paint. */
+      if (field.type === 'icd') mountIcdField(id, field, values);
+      /* The Findings diagram, for the same reason — see DIAGRAM_BY_TYPE and
+         the 'findings' section's `get fields()` in js/lib/encounter-docs.js
+         for what just changed under it. */
+      if (field.type === 'diagram') mountDiagram(id, field, values);
+    });
+  });
+
+  /* The Biopsies card's title alone — not the section, which would rebuild
+     the log table and its rows. See the note on `get title()` for that
+     section in js/lib/encounter-docs.js. */
+  const biopsiesTitle = el('docBody')?.querySelector(
+    '[data-testid="encv--section-biopsies"] .encv__doc-legend'
+  );
+  const biopsiesSection = spec.sections.find((s) => s.id === 'biopsies');
+  if (biopsiesTitle && biopsiesSection) biopsiesTitle.textContent = biopsiesSection.title;
+}
+
 /*
  * A paragraph with its blanks filled.
  *
@@ -2571,7 +2718,41 @@ function mountPicker(id, section, values) {
   });
 }
 
-function docSectionMarkup(section, values, id) {
+/**
+ * The procedure report's own type strip — Colonoscopy / EGD / Sigmoidoscopy
+ * — plus the "{Type} Report" heading Dev repeats under it.
+ *
+ * Drawn outside the usual `.encv__doc-section` card, the same way the tab
+ * strip above the whole step's documents (#docTabs, see paintDocTabs) is not
+ * itself a card: Dev's screenshots show this strip sitting directly under
+ * the document's Print/View PDF toolbar, not boxed like the cards below it.
+ *
+ * `data-doc-field="procedureType"` is what lets this flow through the
+ * document's one generic field-change listener exactly like an ordinary
+ * field — <ui-tabs> emits `ui-change` with `{ value }`, the same shape every
+ * other field's change event carries, so no second listener is needed here.
+ */
+function typeTabsMarkup(values) {
+  const current = values.procedureType || getProcedureReportType();
+  return `<div class="encv__report-type" data-testid="encv--section-type">
+    <ui-tabs primary selected="${esc(current)}" data-doc-field="procedureType"
+      data-testid="encv--report-type-tabs">
+      ${PROCEDURE_REPORT_TYPES.map(
+        (type) => `<ui-tab value="${esc(type)}" label="${esc(type)}"></ui-tab>`
+      ).join('')}
+    </ui-tabs>
+    <h3 class="encv__doc-legend" data-testid="encv--report-type-heading">${esc(current)} Report</h3>
+  </div>`;
+}
+
+/**
+ * The ticks for one section, however they are asked for — a grid of boxes, or
+ * the picker dropdown `section.picker` swaps them for. Pulled out of
+ * docSectionMarkup so mergedSectionMarkup can draw the same two blocks
+ * ("Procedures performed", "Modifiers") inside one shared card without a
+ * second copy of either the box markup or the picker/checks switch.
+ */
+function sectionTicksMarkup(section, values) {
   const checkClass = `encv__checks${
     checksAreAPickList(section.checks ?? []) ? ' encv__checks--pick' : ''
   }`;
@@ -2613,6 +2794,16 @@ function docSectionMarkup(section, values, id) {
       </label>`
     )
     .join('');
+
+  /* A section that declares `picker` asks for the same ticks through a
+     dropdown instead of drawing them as boxes — see pickerMarkup. The switch
+     is over how the list is ASKED for, not over what is stored, so
+     everything above and below that reads `section.checks` is untouched by
+     it. */
+  return section.picker
+    ? pickerMarkup(section, values)
+    : checks && `<div class="${checkClass}">${checks}</div>`;
+}
 
 /*
  * WHAT THE PATIENT ALREADY HAS, ON THE DOCUMENT THAT DECIDES WHETHER TO SEDATE.
@@ -2717,13 +2908,46 @@ function patientHistoryMarkup() {
   </dl>`;
 }
 
-  /* A section that declares `picker` asks for the same ticks through a
-     dropdown instead of drawing them as boxes — see pickerMarkup. The switch is
-     over how the list is ASKED for, not over what is stored, so everything
-     above and below that reads `section.checks` is untouched by it. */
-  const ticks = section.picker
-    ? pickerMarkup(section, values)
-    : checks && `<div class="${checkClass}">${checks}</div>`;
+/**
+ * One section, as a card — the shape most of the run's documents are.
+ *
+ * Three section kinds skip this and return their own markup instead:
+ * `typeTabs` (the procedure report's own strip, handled above),
+ * `mergedInto` (folded into another section's card by mergedSectionMarkup
+ * below, never rendered on its own), and `bare` (the field grid alone, no
+ * card — see the note on `bare` where it is read, just below).
+ */
+function docSectionMarkup(section, values, id) {
+  if (section.typeTabs) return typeTabsMarkup(values);
+  if (section.mergedInto) return '';
+
+  /*
+   * AUDIT: "bare" sections (gap report row 36, the Procedures & Modifiers /
+   * Indication structure fix). Dev's Diagnostic Indication, ICD-10 search
+   * and Bowel Prep fields sit unwrapped on the page — no card border, no
+   * section title — directly under the Procedures & Modifiers card. Every
+   * other section flag above this point (note, fields, log, signature…)
+   * still applies to a bare section; what it loses is only the `<section>`
+   * wrapper and the `<h3>` legend the rest of this function draws.
+   */
+  if (section.bare) {
+    return `<div class="encv__doc-bare" data-testid="encv--section-${section.id}">
+      ${section.note ? `<p class="encv__doc-note">${esc(section.note)}</p>` : ''}
+      ${
+        section.fields
+          ? `<div class="encv__doc-grid">${section.fields
+              .map((field) => docFieldMarkup(field, values))
+              .join('')}</div>`
+          : ''
+      }
+    </div>`;
+  }
+
+  /* `checksAfter` on a section whose ticks are the JUDGEMENT made from the
+     fields above them, rather than questions to answer before them. The
+     pre-anaesthesia assessment is the case it exists for: the airway
+     findings, then the statements read off them. */
+  const ticks = sectionTicksMarkup(section, values);
 
   /* `data-section` carries the spec's own id onto the element. The testid
      already spells it, and something that is not a test must not be pinned to
@@ -2759,10 +2983,6 @@ function patientHistoryMarkup() {
               .join('')}</div>`
           : ''
       }
-      ${/* `checksAfter` on a section whose ticks are the JUDGEMENT made from
-           the fields above them, rather than questions to answer before them.
-           The pre-anaesthesia assessment is the case it exists for: the airway
-           findings, then the statements read off them. */ ''}
       ${section.checksAfter ? ticks : ''}
       ${section.log ? docLogMarkup(section.log) : ''}
       ${
@@ -2774,6 +2994,82 @@ function patientHistoryMarkup() {
       }
     </div>
   </section>`;
+}
+
+/**
+ * One card built from several sections — "Procedures & Modifiers", from the
+ * 'performed' and 'modifiers' sections, is the only one on the run today.
+ * `leader` carries the card's own title and `collapsible`; every section in
+ * `members` (the leader included) contributes one labelled sub-block inside
+ * it, in the order they are passed.
+ *
+ * `collapsible` is drawn as a toggle button standing in for the `<h3>` this
+ * function's single-section sibling draws — see the delegated `[data-section-
+ * toggle]` listener in paintDocument, which only flips `hidden` and swaps the
+ * caret; nothing here needs to know whether the card is open or closed,
+ * because nothing downstream reads that state.
+ */
+function mergedSectionMarkup(leader, members, values, id) {
+  return `<section class="encv__doc-section" data-testid="encv--section-${leader.id}">
+    ${
+      leader.collapsible
+        ? `<button type="button" class="encv__doc-legend encv__doc-legend--collapsible"
+            aria-expanded="true" aria-controls="docgroup-${leader.id}"
+            data-section-toggle="${leader.id}" data-testid="encv--section-toggle-${leader.id}">
+            <span class="encv__doc-legend-text">${esc(leader.title)}<span class="ui-field__required" aria-hidden="true"> *</span></span>
+            <span data-section-caret>${iconMarkup('caret-up')}</span>
+          </button>`
+        : `<h3 class="encv__doc-legend">${esc(leader.title)}</h3>`
+    }
+    <div class="encv__doc-section-body" id="docgroup-${leader.id}">
+      ${members
+        .map(
+          (section) => `<div class="encv__doc-subsection" data-testid="encv--subsection-${section.id}">
+            <p class="encv__doc-subtitle">${esc(section.pickerLabel ?? section.title)}</p>
+            ${sectionTicksMarkup(section, values)}
+          </div>`
+        )
+        .join('')}
+    </div>
+  </section>`;
+}
+
+/**
+ * Every section on a document, grouped into cards.
+ *
+ * Most sections are their own card and this is `docSectionMarkup` called
+ * once per entry, same as it has always been. Two things route through
+ * mergedSectionMarkup instead:
+ *
+ *   - a section another section names in `mergedInto`: it contributes no
+ *     card of its own here — `docSectionMarkup` already returns '' for one,
+ *     see its own early return — and is drawn instead as part of its
+ *     leader's card, the first time that leader is reached. Grouping is
+ *     discovered by scanning forward for `mergedInto === section.id` rather
+ *     than declared as a nested list in the spec, so a merged section stays
+ *     an ordinary, independently-addressable one — same id, same
+ *     `pickExtrasFor` storage, same `mountPicker` wiring — and the merge is
+ *     purely how it is drawn.
+ *
+ *   - a section declaring `collapsible: true` on its own, with nothing
+ *     merged into it. "Procedures & Modifiers" is this case today — it
+ *     briefly had "Modifiers" folded into it and does not any more (see the
+ *     note on 'performed' in js/lib/encounter-docs.js), but the card is
+ *     still collapsible, and the chevron is mergedSectionMarkup's to draw,
+ *     not docSectionMarkup's — so a solo collapsible section is a "group"
+ *     of one rather than a reason to duplicate that markup in both
+ *     functions.
+ */
+function sectionsMarkup(spec, values, id) {
+  return spec.sections
+    .map((section) => {
+      if (section.mergedInto) return '';
+      const members = spec.sections.filter((s) => s.mergedInto === section.id);
+      return members.length || section.collapsible
+        ? mergedSectionMarkup(section, [section, ...members], values, id)
+        : docSectionMarkup(section, values, id);
+    })
+    .join('');
 }
 
 /* ---------------------------------------------------------------------------
@@ -2843,10 +3139,24 @@ function wireDocLog(docId, logId) {
 
   /* Delegated on the table, because <ui-data-table> rebuilds its own tbody
      every time the rows are set and per-button listeners would be left on
-     nodes it has already thrown away. */
+     nodes it has already thrown away.
+
+     Edit and Delete only — Stop, View and Print exist for full-page logs
+     this screen does not embed in a document today (see rowAction's own
+     switch), so there is nothing yet to reach for them here. Delete opens
+     the same confirm dialog a full-page log's row does (openRowConfirm),
+     which is what makes the Biopsies log's own trash button — see `remove`
+     on 'biopsies' in js/lib/encounter-logs.js — ask the same "are you
+     sure" and the same staff initials a full page's Delete does, rather
+     than a second, simpler delete just for documents. */
   el(`docLogTable-${logId}`)?.addEventListener('click', (event) => {
     const edit = event.target.closest('[data-edit-row]');
-    if (edit) openLogDrawer(logId, Number(edit.dataset.editRow));
+    if (edit) {
+      openLogDrawer(logId, Number(edit.dataset.editRow));
+      return;
+    }
+    const remove = event.target.closest('[data-remove-row]');
+    if (remove) openRowConfirm(logId, Number(remove.dataset.removeRow), 'remove');
   });
 }
 
@@ -2978,7 +3288,7 @@ function mountDiagram(id, field, values) {
  * offerable as a jar without the report being reopened.
  */
 function specimenContext(values) {
-  const config = DIAGRAMS.colon;
+  const config = activeDiagram();
   return {
     findings: diagramStoreFor('findings', values).findings,
     segments: config.segments,
@@ -3397,13 +3707,13 @@ function feedSizeText(finding) {
 
 /** The type of a finding, in the words the report uses for it. */
 function feedTypeLabel(finding) {
-  const config = DIAGRAMS.colon;
+  const config = activeDiagram();
   return config.types.find((type) => type.id === finding.type)?.label ?? finding.type;
 }
 
 /** The segment a finding is in, in the words the diagram labels it with. */
 function feedSegmentLabel(finding) {
-  const config = DIAGRAMS.colon;
+  const config = activeDiagram();
   return (
     config.segments.find((segment) => segment.id === finding.segment)?.label ?? finding.segment
   );
@@ -4255,6 +4565,33 @@ function mountScopeField(id, field, values) {
     }`;
 }
 
+/*
+ * WHAT EACH REPORT TEMPLATE CALLS THE SAME THINGS.
+ *
+ * The intra-procedure Times log has one "furthest point" mark, recorded as the
+ * caecal time because the colonoscopy was the only report there was. The
+ * mark is still the one moment — the scope at the end of its run — but only a
+ * colonoscopy ends at the caecum. An EGD ends in the duodenum and a
+ * sigmoidoscopy wherever the flexible scope's length runs out, so the timings
+ * card and the narrative ask this table what to call it rather than writing
+ * "caecum" on every template. The diagram key rides along so the note
+ * narrates findings against the anatomy they were recorded on.
+ */
+/** The anatomy the open report's template records findings on. */
+function activeDiagram() {
+  return DIAGRAMS[REPORT_TEMPLATE_FACTS[getProcedureReportType()].diagram];
+}
+
+const REPORT_TEMPLATE_FACTS = {
+  Colonoscopy: { diagram: 'colon', landmark: 'the caecum', reachedLabel: TIMING_MARKS.caecum },
+  EGD: { diagram: 'egd', landmark: 'the furthest point reached', reachedLabel: 'Furthest point reached' },
+  Sigmoidoscopy: {
+    diagram: 'sigmoid',
+    landmark: 'the furthest point reached',
+    reachedLabel: 'Furthest point reached',
+  },
+};
+
 /**
  * The timings card.
  *
@@ -4280,7 +4617,7 @@ function mountTimingsField(id, field, values) {
 
   host.innerHTML = `<dl class="timings" data-testid="encv--timings">
       ${mark(TIMING_MARKS.scopeIn, t.scopeIn)}
-      ${mark(TIMING_MARKS.caecum, t.caecum)}
+      ${mark(REPORT_TEMPLATE_FACTS[getProcedureReportType()].reachedLabel, t.caecum)}
       ${mark(TIMING_MARKS.scopeOut, t.scopeOut)}
     </dl>
     <dl class="timings timings--derived" data-testid="encv--timings-derived">
@@ -4294,7 +4631,7 @@ function mountTimingsField(id, field, values) {
             Withdrawal time needs both a caecal time and a scope-out time. Record them on
             Intra-procedure Management ▸ Times.
           </p>`
-        : t.withdrawalShort
+        : t.withdrawalShort && getProcedureReportType() === 'Colonoscopy'
           ? `<p class="timings__note timings__note--warn" data-testid="encv--timings-short">
               Under the ${WITHDRAWAL_TARGET_MINUTES}-minute standard for a screening examination. A short
               withdrawal is expected where time went on taking something off; the number is recorded either way.
@@ -4305,12 +4642,25 @@ function mountTimingsField(id, field, values) {
 
 /** Everything the note reads, gathered from the one case that is open. */
 function narrativeContext(values) {
-  const config = DIAGRAMS.colon;
+  /*
+   * THE TEMPLATE ON THE REPORT, NOT THE ONE ON THE BOOKING.
+   *
+   * The note used to read the procedure off the appointment and the anatomy
+   * off the colon, which was right while the report had one shape. With the
+   * Colonoscopy / EGD / Sigmoidoscopy strip on top of it, the endoscopist has
+   * said which examination this report is — and the note has to describe that
+   * one, on that diagram, or it narrates an EGD's findings against the colon's
+   * segment names.
+   */
+  const type = getProcedureReportType();
+  const config = activeDiagram();
   const store = specimenStoreFor(values);
   const findings = diagramStoreFor('findings', values).findings;
 
   return {
-    procedure: procedureLabel(),
+    procedure: type,
+    landmark: REPORT_TEMPLATE_FACTS[type].landmark,
+    withdrawalStandard: type === 'Colonoscopy',
     endoscopist: REPORT_STAFF.endoscopist,
     sedation: values.sedation ?? '',
     indication: values.indication ?? '',
@@ -4322,7 +4672,7 @@ function narrativeContext(values) {
     /* "Depth Reached" on the Procedure details card — the caecum, the
        hepatic flexure, wherever the scope actually got to. Read by its own
        field id rather than guessed at, see COLONOSCOPY_PROCEDURE_DETAILS. */
-    extent: values.depth ?? '',
+    extent: values.depth ?? values.extent ?? '',
     outcome: values.outcome ?? '',
     findings,
     config,
@@ -4441,9 +4791,7 @@ function paintDocument(id) {
      one document it is the whole page: the spec has no sections at all, so the
      join below is a lead and an empty string. */
   const lead = DOC_LEADS[id];
-  el('docBody').innerHTML =
-    (lead ? lead.markup() : '') +
-    spec.sections.map((section) => docSectionMarkup(section, values, id)).join('');
+  el('docBody').innerHTML = (lead ? lead.markup() : '') + sectionsMarkup(spec, values, id);
 
   /* Selects cannot take their options from markup, so they are filled once the
      component is defined — the same dance the log drawer does. */
@@ -4510,6 +4858,14 @@ function paintDocument(id) {
     const field = event.target.closest('[data-doc-field]');
     if (!field) return;
     values[field.dataset.docField] = event.detail.value;
+    /* The template is switched FIRST, before anything below repaints: the
+       timings card and the narrative note read the template to decide what
+       the furthest point is called and which anatomy a finding is named in,
+       and repainting them against the template being left would draw an EGD
+       report that still talks about the caecum. */
+    const switchesTemplate =
+      id === 'procedure-report' && field.dataset.docField === 'procedureType';
+    if (switchesTemplate) setProcedureReportType(event.detail.value);
     repaintProse(spec, values);
     /* and the cards that are a reading of the whole report — the note in
        particular, whose first paragraph is the scope that was just named. */
@@ -4518,6 +4874,9 @@ function paintDocument(id) {
        changes what the document is still waiting on — so the foot is re-read
        with it rather than left saying the form is complete. */
     applyFieldReveals(spec, values);
+    /* The one field whose answer changes which OTHER fields exist rather than
+       just whether they are shown — see refreshProcedureReportForType. */
+    if (switchesTemplate) refreshProcedureReportForType(id, values);
     paintDocFoot(id);
   });
   el('docBody').addEventListener('ui-input', (event) => {
@@ -4612,6 +4971,28 @@ function paintDocument(id) {
     applyFieldReveals(spec, values);
     paintDocFoot(id);
     say(`${defaultScopeLabel(section)} filled in from the saved default.`);
+  });
+
+  /*
+   * A COLLAPSIBLE CARD'S OWN STATE IS PURELY VISUAL.
+   *
+   * Nothing downstream — the foot's outstanding count, a saved default, a
+   * printed copy — reads whether "Procedures & Modifiers" is open or shut,
+   * so there is nothing to repaint here but the button and the body it
+   * points at. A native `click`, not `ui-click`: the toggle is a plain
+   * `<button>`, the same control the alerts band's own collapse (`#alertsToggle`)
+   * uses, not a <ui-button> wrapping one.
+   */
+  el('docBody').addEventListener('click', (event) => {
+    const toggle = event.target.closest('[data-section-toggle]');
+    if (!toggle) return;
+    const body = el(`docgroup-${toggle.dataset.sectionToggle}`);
+    if (!body) return;
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    toggle.setAttribute('aria-expanded', String(open));
+    body.hidden = !open;
+    const caret = toggle.querySelector('[data-section-caret]');
+    if (caret) caret.innerHTML = iconMarkup(open ? 'caret-up' : 'caret-down');
   });
 
   el('docBody').querySelectorAll('[data-doc-check]').forEach((box) =>
@@ -4802,8 +5183,17 @@ function paintDocFoot(id) {
     });
     /* A section whose content is a log is answered by having entries in it. An
        assessment signed over an EMPTY standing order set says the sedation
-       plan may reach for nothing, which is not a plan anybody meant to file. */
-    if (section.log && !logRows[section.log].length) missing.push(section.title);
+       plan may reach for nothing, which is not a plan anybody meant to file.
+       `logOptional` opts a log out of that rule for the log that does not
+       share the premise — the Biopsies/Specimens table on the procedure
+       report (see data/procedure-report.js's PROCEDURE_REPORT_TYPES note) is
+       legitimately empty on most diagnostic cases, where nothing was taken
+       out of the patient, and a report that cannot be signed until something
+       is invented for that table would teach the endoscopist to add a row
+       that does not exist. */
+    if (section.log && !section.logOptional && !logRows[section.log].length) {
+      missing.push(section.title);
+    }
     if (section.signature && !values.signature[section.signature.who]) {
       missing.push(section.title);
     }
@@ -4913,6 +5303,66 @@ const DOC_COMPLETION_EFFECTS = {
   },
 };
 
+/*
+ * AUDIT: "Close encounter" (gap report row 51).
+ *
+ * Dev's Post-procedure footer carries a Close encounter button, disabled
+ * until the check-out step is signed, with the hint "Sign the patient
+ * check-out before closing the encounter." Nothing in this repo's source
+ * named an end state for the encounter before this — js/lib/encounter-logs.js
+ * even has a comment explaining why the run does not close itself at
+ * discharge, which is a different question from whether anybody ELSE can
+ * close it once check-out and pathology are both done.
+ *
+ * This is the one state the three Post-procedure logs (Complications,
+ * Pathology, Note) share a footer over, so it lives at module level rather
+ * than per-substep — the same scope `docFiled` already uses for "has
+ * check-out been signed", which is exactly what this gate reads.
+ */
+let encounterClosed = false;
+
+/**
+ * The Post-procedure step's own foot — shown instead of the empty one
+ * paintLog leaves behind, on all three of the step's log substeps.
+ *
+ * Gated on `docFiled.has('checkout')` rather than on appointment.status, so
+ * the button reads the same signed-or-not fact the check-out document's own
+ * foot already tracks, instead of re-deriving it from a status string a
+ * later screen could change for an unrelated reason.
+ */
+function paintPostProcedureFoot() {
+  el('docFoot').hidden = false;
+
+  if (encounterClosed) {
+    el('docHint').textContent = 'Encounter closed.';
+    el('docHint').dataset.tone = 'ready';
+    el('docFootActions').innerHTML = '';
+    return;
+  }
+
+  const checkoutSigned = docFiled.has('checkout');
+  el('docHint').textContent = checkoutSigned
+    ? 'Check-out is signed. The encounter can now be closed.'
+    : 'Sign the patient check-out before closing the encounter.';
+  el('docHint').dataset.tone = checkoutSigned ? 'ready' : 'outstanding';
+  el('docFootActions').innerHTML = `<ui-button variant="primary" id="closeEncounterBtn"
+    data-testid="encv--close-encounter"${checkoutSigned ? '' : ' disabled'}>Close encounter</ui-button>`;
+  el('closeEncounterBtn')?.addEventListener('ui-click', closeEncounter);
+}
+
+/**
+ * The press itself — a prototype no-op beyond the two things Dev's own
+ * button promises: the encounter stops being open and whoever is looking at
+ * it is told so. A real system would also lock the run's documents against
+ * further edits; this one only repaints the foot, which is enough to show
+ * the state without pretending to enforce it.
+ */
+function closeEncounter() {
+  if (!docFiled.has('checkout')) return;
+  encounterClosed = true;
+  notify('Encounter closed.', 'success');
+  paintPostProcedureFoot();
+}
 
 /* ========== Discharge: the sheet the patient goes home holding ========== */
 
@@ -6222,7 +6672,10 @@ function stepSheetMarkup(step) {
           <h2 class="encv-sheet__part-title">
             ${/* The spec's own title, which is what the card says on screen —
                  not the tab label, which is shortened to fit a segment. */ ''}
-            ${esc(spec?.title ?? (sub.id === 'to-recovery' ? 'Patient discharge status' : sub.label))}
+            ${esc(
+              spec?.title ??
+                (sub.id === 'to-recovery' ? 'Patient discharge status' : sub.id === 'times' ? 'Nursing Times' : sub.label)
+            )}
             ${
               count === null
                 ? ''
@@ -6236,10 +6689,12 @@ function stepSheetMarkup(step) {
               ? sheetLogMarkup(sub.id)
               : sub.id === 'to-recovery'
                 ? sheetDischargeMarkup()
-                : /* A substep this screen has not built yet. Said out loud
-                     rather than left out: a section missing from a printed
-                     record reads as a section with nothing in it. */
-                  `<p class="encv-sheet__empty">Not recorded on this encounter.</p>`
+                : sub.id === 'times'
+                  ? sheetTimesMarkup()
+                  : /* A substep this screen has not built yet. Said out loud
+                       rather than left out: a section missing from a printed
+                       record reads as a section with nothing in it. */
+                    `<p class="encv-sheet__empty">Not recorded on this encounter.</p>`
           }
         </section>`;
       })
@@ -6355,7 +6810,18 @@ function openRowConfirm(logId, index, action) {
   confirmTarget = { logId, index, action };
 
   const ask = action === 'stop' ? config.confirm : null;
-  el('rowConfirm').setAttribute('heading', config.heading);
+  /* A heading named once ("Delete this administration?") is right for a log
+     whose rows have no name of their own worth repeating — but the biopsies
+     log's rows ARE named, lettered the way a specimen pot is, and "Delete
+     biopsy A?" is a different, more useful question from the generic one
+     every other log's confirm asks. `heading` may be the plain string every
+     other spec already gives it, or a function of the row — read the row
+     back first for the Label the moment the only thing being reported is a
+     number. */
+  el('rowConfirm').setAttribute(
+    'heading',
+    typeof config.heading === 'function' ? config.heading(row) : config.heading
+  );
 
   el('rowConfirmBody').innerHTML = `
     ${
@@ -6401,11 +6867,16 @@ function openRowConfirm(logId, index, action) {
      so nothing about the entry being ended or deleted pre-confirms it. */
   wireInitialsControls(el('rowConfirmBody'), () => false);
 
+  /* Primary is the right weight for ending a bag or deleting a drug given in
+     error — both routine corrections on this screen. A biopsy's delete asks
+     for the same weight Dev's own dialog gives it: `commitVariant` is read
+     here rather than assumed, so every confirm that does not set it keeps
+     the primary button it has always had. */
   el('rowConfirmActions').innerHTML = `
     <ui-button variant="tertiary" id="rowConfirmCancel"
       data-testid="encv--row-confirm-cancel">Cancel</ui-button>
     <span class="ui-modal__actions-spacer"></span>
-    <ui-button variant="primary" id="rowConfirmCommit"
+    <ui-button variant="${esc(config.commitVariant ?? 'primary')}" id="rowConfirmCommit"
       data-testid="encv--row-confirm-commit">${esc(config.commit)}</ui-button>`;
 
   el('rowConfirmCancel').addEventListener('ui-click', () => el('rowConfirm').close?.());
@@ -6557,8 +7028,44 @@ function fieldMarkup(field, logId) {
   if (field.type === 'initials') return initialsFieldMarkup(field, logId);
 
   if (field.type === 'select') {
-    return `<div${span}><ui-select id="${id}" label="${label}"${required}
+    /* `multiple` and `placeholder` are both attributes <ui-select> has
+       always supported (see its own header) — the Instruments field on the
+       biopsies log (js/lib/encounter-logs.js) is the first log-drawer field
+       to actually ask for either, so this is the first time the log
+       drawer's own field renderer has had to pass them through. */
+    return `<div${span}><ui-select id="${id}" label="${label}"${required}${field.multiple ? ' multiple' : ''}
+      placeholder="${esc(field.placeholder ?? '')}"
       data-log-field="${field.key}" data-testid="encv--f-${field.key}"></ui-select></div>`;
+  }
+
+  /*
+   * A NUMBER WITH THE COMMON ANSWERS OFFERED AS PRESSES.
+   *
+   * The field underneath is still a plain `<ui-input type="number">` — reads,
+   * writes and validates exactly like `number` does — with a row of
+   * `.pck__chip` buttons drawn under it. A press sets the box; typing still
+   * works, because the four on the list are the common bag sizes and not the
+   * only ones a line is ever hung at. See chipClicked in openLogDrawer for
+   * the wiring and `.pck__chip` in css/screen-pre-check.css for the class
+   * this reuses rather than a second chip style for one field.
+   */
+  if (field.type === 'chips') {
+    const options = field.chipOptions ?? [];
+    return `<div${span}>
+      <ui-input id="${id}" type="number" label="${label}"${required}
+        placeholder="${esc(field.placeholder ?? '')}"
+        data-log-field="${field.key}" data-testid="encv--f-${field.key}"></ui-input>
+      <div class="pck__chips" role="group" aria-label="Quick select — ${label}"
+        data-testid="encv--chips-${field.key}">
+        ${options
+          .map(
+            (option) => `<button type="button" class="pck__chip" aria-pressed="false"
+              data-chip-for="${esc(field.key)}" data-chip-value="${esc(option)}"
+              data-testid="encv--chip-${field.key}-${esc(option)}">${esc(option)}</button>`
+          )
+          .join('')}
+      </div>
+    </div>`;
   }
 
   /*
@@ -6692,7 +7199,16 @@ function quickSelectMarkup(field) {
 function selectOptions(spec, field, values) {
   const options = (spec.optionsFor?.(field.key, values ?? {}) ?? field.options) || [];
   const held = values?.[field.key];
-  return held && !options.includes(held) ? [held, ...options] : options;
+  /* `options.includes(held)` was the whole check until the Route field
+     started offering {value, label} pairs (see MEDICATION_ROUTE_OPTIONS in
+     js/lib/encounter-logs.js) rather than bare strings — `includes` compares
+     by identity, so a held code like "PO" was never found inside a list of
+     objects and was prepended as a second, mislabelled entry every time a
+     dosed row was reopened. Read the option's own value either way a list
+     may be shaped, string or object, so both keep working. */
+  const optionValue = (option) => (typeof option === 'string' ? option : option.value);
+  const already = options.some((option) => optionValue(option) === held);
+  return held && !already ? [held, ...options] : options;
 }
 
 /**
@@ -6817,8 +7333,16 @@ function openLogDrawer(id, index = null) {
          * while the wastage question is unticked is a field somebody fills and
          * then watches vanish.
          */
+        /* `showIfValue` narrows `showIf` from "is anything at all" (the
+           wastage fields' toggle) to "equals this one option" — the IV
+           Solution field's `Other` reveal is why it exists; see the note on
+           `solutionOther` in js/lib/encounter-logs.js. */
         return field.showIf
-          ? `<div class="encv__log-when" data-log-when="${esc(field.showIf)}" hidden>${markup}</div>`
+          ? `<div class="encv__log-when" data-log-when="${esc(field.showIf)}"${
+              field.showIfValue !== undefined
+                ? ` data-log-when-value="${esc(field.showIfValue)}"`
+                : ''
+            } hidden>${markup}</div>`
           : markup;
       })
       .join('') +
@@ -6896,10 +7420,36 @@ function openLogDrawer(id, index = null) {
        the correction files a row that says nothing was wasted. */
     if (field.type === 'toggle') node.checked = editing && Boolean(existing?.[field.key]);
     else if (editing) node.value = formValue(existing, field);
-    else if (field.default) node.value = field.default();
+    /* The log's own rows, for the one default that is not a fixed answer —
+       the biopsy Label's next letter (see nextBiopsyLabel in
+       js/lib/encounter-logs.js) has to count what is already on the table,
+       and a default declared in the spec has no other way to reach it: the
+       spec file carries no reference to logRows, which lives on this
+       screen. Every other `default()` on the run ignores the argument. */
+    else if (field.default) node.value = field.default(logRows[id]);
   });
 
   wireInitialsControls(el('logForm'));
+
+  /*
+   * THE QUICK-SELECT CHIPS, AND THE BOX THEY FILL RATHER THAN REPLACE.
+   *
+   * A press writes the number into the same `<ui-input>` typing does — through
+   * setFieldValue, so the attribute and the live control agree whichever one a
+   * later read looks at — and marks itself pressed. It does not try to track
+   * the box's own typing the other way: a size typed by hand that happens to
+   * match 250 is not a reason to light up the chip, and the common case this
+   * exists for (hang a standard bag, press once) never asks the question.
+   */
+  el('logForm').querySelectorAll('[data-chip-for]').forEach((chip) =>
+    chip.addEventListener('click', () => {
+      const key = chip.dataset.chipFor;
+      setFieldValue(el(`logf-${key}`), chip.dataset.chipValue);
+      el('logForm')
+        .querySelectorAll(`[data-chip-for="${key}"]`)
+        .forEach((sibling) => sibling.setAttribute('aria-pressed', String(sibling === chip)));
+    })
+  );
 
   /*
    * THE FIELDS A TOGGLE OPENS, SHOWN AND HIDDEN.
@@ -6913,7 +7463,17 @@ function openLogDrawer(id, index = null) {
    */
   if (spec.fields.some((field) => field.showIf)) {
     const paintConditionalFields = () => {
+      /* A value-equality reveal (`data-log-when-value`) reads the controlling
+         field through currentFormValues, the same way saveLogEntry's own
+         required check does — a <ui-select>'s "checked" is meaningless,
+         which is why this cannot simply reuse the checkbox branch below. */
+      const typed = currentFormValues(spec);
       el('logForm').querySelectorAll('[data-log-when]').forEach((wrap) => {
+        const expect = wrap.dataset.logWhenValue;
+        if (expect !== undefined) {
+          wrap.hidden = typed[wrap.dataset.logWhen] !== expect;
+          return;
+        }
         const control = el(`logf-${wrap.dataset.logWhen}`);
         wrap.hidden = !(control?.checked ?? false);
       });
@@ -7071,16 +7631,27 @@ function formValue(row, field, options = field.options) {
     const number = text.match(/-?\d+(\.\d+)?/);
     return number ? number[0] : '';
   }
+  /* A multiple select's stored value is already a comma-joined list of real
+     option values — see <ui-select>'s own `value`/`values` pair — so there
+     is no single option to search the list for, the way the branch below
+     does for an ordinary select. Handed back as-is, it is exactly what that
+     same control's `value` setter expects to re-select the right rows. */
+  if (field.type === 'select' && field.multiple) return text;
   /* A select's stored value may be the short form the table shows — Ramsay is
      filed as "3" and chosen as the whole sentence — so the option that starts
-     with it is the one to re-select. */
+     with it is the one to re-select. Matched on the option's own value rather
+     than the option itself: Route's options are {value, label} pairs (see
+     MEDICATION_ROUTE_OPTIONS in js/lib/encounter-logs.js), so comparing the
+     object to the stored string directly never matched and a corrected dose
+     always reopened with Route blank. A plain string list still matches
+     itself, so nothing about the Ramsay case above changes. */
   if (field.type === 'select' && options) {
-    return (
-      options.find((option) => option === text) ??
-      options.find((option) => String(option).startsWith(`${text} `)) ??
-      options.find((option) => String(option).startsWith(text)) ??
-      ''
-    );
+    const optionValue = (option) => (typeof option === 'string' ? option : option.value);
+    const match =
+      options.find((option) => optionValue(option) === text) ??
+      options.find((option) => optionValue(option).startsWith(`${text} `)) ??
+      options.find((option) => optionValue(option).startsWith(text));
+    return match ? optionValue(match) : '';
   }
   return text;
 }
@@ -7147,8 +7718,17 @@ function saveLogEntry() {
          answer. Checked against the form as it stands rather than against the
          row being edited, so unticking the wastage question on a correction
          lets the dose be filed without the witness the closed half is still
-         holding. */
-      if (field.showIf && !String(typed[field.showIf] ?? '').trim()) return false;
+         holding. `showIfValue` asks the same question for a reveal keyed off
+         a specific option rather than off any answer at all — the IV
+         Solution field's `Other` box must not block a save for every other
+         solution on the list. */
+      if (field.showIf) {
+        const shown =
+          field.showIfValue !== undefined
+            ? typed[field.showIf] === field.showIfValue
+            : String(typed[field.showIf] ?? '').trim();
+        if (!shown) return false;
+      }
       return !String(typed[field.key] ?? '').trim();
     })
     .map((field) => field.label);
@@ -7218,6 +7798,179 @@ function saveLogEntry() {
   if (announcement) say(announcement);
   else el('copyLive').textContent = `${spec.title} — entry ${editing ? 'updated' : 'recorded'}.`;
   repaintLog(drawerLogId);
+}
+
+/* ===================== Intra-procedure: Nursing Times ===================== */
+
+/*
+ * FOUR LINES, EACH EDITED IN PLACE.
+ *
+ * Client feedback — the client's own reference design for this card, which
+ * is narrower than the row-table "Times" log it replaces: Time Out, Cecum
+ * Time and End of Procedure Time, each shown as plain text with its own
+ * pencil to correct it, plus a fourth line — Withdrawal Time — that is
+ * never typed at all, only computed from the two it depends on.
+ *
+ * THE PENCIL-EDIT MECHANIC IS NOT INVENTED HERE. It is the pre-procedure
+ * checklist's own "Time In Room" widget (`timeInRoomMarkup` in
+ * js/lib/pre-check-form.js) — label, bold value, a pencil that opens a
+ * single inline `<ui-input type="time">` with Save/Cancel beside it. Same
+ * shape, three times over, because a reader who has learned what the pencil
+ * on one time field means should not have to learn it again for the next
+ * three on a different screen.
+ *
+ * THIS IS A BESPOKE PANEL, NOT A LOG — same reason Patient Discharge Status
+ * two sections down is one: three facts entered once each and corrected in
+ * place are not a running history of entries, and a row-table built for the
+ * latter asked three questions (Source, Verified aloud, Room) nobody
+ * actually wanted answered on every one of them. See the note over the
+ * removed 'times' spec in js/lib/encounter-logs.js.
+ */
+const nursingTimes = {
+  timeOut: '',
+  cecumTime: '',
+  endOfProcedureTime: '',
+};
+
+/** Which field's pencil is currently open, or null. Only one at a time —
+    three open edit rows at once is three places a save can land on the
+    wrong field. */
+let editingNursingTime = null;
+
+const NURSING_TIME_ROWS = [
+  { key: 'timeOut', label: 'Time Out' },
+  { key: 'cecumTime', label: 'Cecum Time' },
+  { key: 'endOfProcedureTime', label: 'End of Procedure Time' },
+];
+
+/**
+ * Minutes between two "HH:MM" clock readings, or null if either is
+ * unanswered or unparsable.
+ *
+ * Wraps past midnight rather than going negative — a case does not run
+ * backwards, and a scope that comes out at 00:05 after the caecum was
+ * reached at 23:50 withdrew for 15 minutes, not for minus 23 hours and 45.
+ */
+function minutesBetween(from, to) {
+  if (!from || !to) return null;
+  const [fh, fm] = from.split(':').map(Number);
+  const [th, tm] = to.split(':').map(Number);
+  if ([fh, fm, th, tm].some((n) => Number.isNaN(n))) return null;
+  const diff = th * 60 + tm - (fh * 60 + fm);
+  return diff >= 0 ? diff : diff + 24 * 60;
+}
+
+/*
+ * WITHDRAWAL TIME — End of Procedure Time minus Cecum Time, not minus Time
+ * Out. Cecum Time is the deepest point the scope reached; the run back out
+ * from there to the end of the procedure is the withdrawal, which is the
+ * clinical figure a colonoscopy quality record is actually judged on.
+ */
+function withdrawalMinutes() {
+  return minutesBetween(nursingTimes.cecumTime, nursingTimes.endOfProcedureTime);
+}
+
+/* One decimal place always, matching the reference card's own "X.X min" —
+   clock-reading inputs only ever produce a whole number of minutes, so this
+   is a formatting match rather than a claim of sub-minute precision. */
+function withdrawalLabel() {
+  const minutes = withdrawalMinutes();
+  return minutes === null ? '—' : `${minutes.toFixed(1)} min`;
+}
+
+function nursingTimeRowMarkup(row) {
+  const value = nursingTimes[row.key];
+  const editing = editingNursingTime === row.key;
+  return `<div class="encv__nt-row" data-testid="encv--nt-row-${row.key}">
+    <span class="encv__nt-label">${esc(row.label)}:
+      <strong data-testid="encv--nt-value-${row.key}">${value ? esc(value) : 'Not recorded'}</strong>
+    </span>
+    <span class="encv__nt-actions">
+      <button type="button" class="encv__nt-edit-btn" data-nt-edit="${row.key}"
+        aria-label="Edit ${esc(row.label)}" data-testid="encv--nt-edit-${row.key}">${iconMarkup('pencil')}</button>
+    </span>
+    ${
+      editing
+        ? `<div class="encv__nt-edit" data-testid="encv--nt-edit-row-${row.key}">
+            <ui-input type="time" label="${esc(row.label)}" label-hidden
+              value="${esc(value)}" data-nt-input="${row.key}"
+              data-testid="encv--nt-input-${row.key}"></ui-input>
+            <ui-button size="sm" data-nt-save="${row.key}"
+              data-testid="encv--nt-save-${row.key}">Save</ui-button>
+            <ui-button variant="ghost" size="sm" data-nt-cancel
+              data-testid="encv--nt-cancel-${row.key}">Cancel</ui-button>
+          </div>`
+        : ''
+    }
+  </div>`;
+}
+
+/* No pencil — this line is never typed, only read. */
+function withdrawalRowMarkup() {
+  return `<div class="encv__nt-row" data-testid="encv--nt-row-withdrawal">
+    <span class="encv__nt-label">Withdrawal Time:
+      <strong class="encv__nt-computed" data-testid="encv--nt-value-withdrawal">${esc(
+        withdrawalLabel()
+      )}</strong>
+      <span class="encv__nt-auto-note">(Auto-calculated)</span>
+    </span>
+  </div>`;
+}
+
+function paintTimes() {
+  paintDocActions();
+
+  el('docBody').innerHTML = `
+    <section class="encv__doc-section" data-testid="encv--times">
+      <h3 class="encv__doc-legend">
+        <span class="encv__doc-legend-icon" aria-hidden="true">${iconMarkup('clock')}</span>
+        Nursing Times
+      </h3>
+      <div class="encv__doc-section-body encv__nt-card">
+        ${NURSING_TIME_ROWS.map(nursingTimeRowMarkup).join('')}
+        ${withdrawalRowMarkup()}
+      </div>
+    </section>`;
+
+  wireNursingTimes();
+}
+
+function wireNursingTimes() {
+  el('docBody').querySelectorAll('[data-nt-edit]').forEach((button) =>
+    button.addEventListener('click', () => {
+      editingNursingTime = button.dataset.ntEdit;
+      paintTimes();
+    })
+  );
+
+  el('docBody').querySelectorAll('[data-nt-save]').forEach((button) =>
+    button.addEventListener('ui-click', () => {
+      const key = button.dataset.ntSave;
+      const input = el(`docBody`)?.querySelector(`[data-nt-input="${key}"]`);
+      nursingTimes[key] = input?.value ?? '';
+      editingNursingTime = null;
+      paintTimes();
+    })
+  );
+
+  el('docBody').querySelectorAll('[data-nt-cancel]').forEach((button) =>
+    button.addEventListener('ui-click', () => {
+      editingNursingTime = null;
+      paintTimes();
+    })
+  );
+}
+
+/** The printed/PDF half of the same panel — see sheetTimesMarkup's call
+    site in stepSheetMarkup for why 'times' needs a case there now that it
+    is no longer a log stepSheetMarkup can read generically. */
+function sheetTimesMarkup() {
+  return `<dl class="encv-sheet__facts">
+    ${NURSING_TIME_ROWS.map(
+      (row) => `<div><dt>${esc(row.label)}</dt><dd>${esc(nursingTimes[row.key] || '—')}</dd></div>`
+    ).join('')}
+    <div><dt>Withdrawal Time</dt><dd>${esc(withdrawalLabel())}</dd></div>
+  </dl>`;
 }
 
 /* ===================== Step 2: discharge to recovery ===================== */
@@ -7847,6 +8600,16 @@ mountClinicalRail({
   mrn: appointment?.mrn ?? '',
   before: appointment?.date ?? '',
   exclude: appointment?.id ?? '',
+  /*
+   * Add on every section — the seven with a Patient Chart form use it, the
+   * other seven the rail's plain one (see `plainAddSpec` in
+   * js/lib/clinical-rail.js). The clinic visit turns this on too.
+   */
+  canAdd: true,
+  /* And the per-row pencil, on every row of every section. See the note over
+     `openEditModal` in js/lib/clinical-rail.js. */
+  canEdit: true,
+  patientName: patient.name,
 });
 wireDocTabs();
 railToggle('left');

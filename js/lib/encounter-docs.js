@@ -114,10 +114,10 @@ import {
   SEDATION_TYPES,
   SEDATION_ORDER_MEDICATIONS,
   PRE_PROCEDURE_ORDER_LINES,
-  EGD_MODIFIERS,
   EGD_BLOOD_LOSS_OPTIONS,
   EGD_DEFAULT_COMPLICATIONS,
   EGD_RECOMMENDATIONS,
+  EGD_PROCEDURE_DETAILS,
 } from '../../data/procedure-intra.js';
 /* The endoscopist's report is the one document in the run that had no
    declaration at all — the Procedure step showed "Not built yet". Its
@@ -130,7 +130,53 @@ import {
   COLONOSCOPY_BOWEL_PREP_TYPES,
   COLONOSCOPY_BOWEL_PREP_QUALITY,
   COLONOSCOPY_REPEAT_YEARS,
+  PROCEDURE_REPORT_TYPES,
+  SIGMOIDOSCOPY_PROCEDURE_DETAILS,
 } from '../../data/procedure-report.js';
+
+/*
+ * AUDIT: the procedure report's own type switch (gap report row 36).
+ *
+ * Dev's report is three tabs — Colonoscopy, EGD, Sigmoidoscopy — each asking
+ * a different Procedure Details field set. This module is a plain spec object
+ * read by js/screens/encounter.js, not a component with its own state, so the
+ * selected type is kept here as the one piece of mutable state the file owns
+ * — exactly the assumption js/screens/encounter.js's own `docValues` makes:
+ * one encounter's procedure report is ever open against this module at a
+ * time. `js/screens/encounter.js` calls setProcedureReportType when the
+ * 'Procedure Type' field changes and repaints the 'details' card from
+ * PROCEDURE_DETAILS_BY_TYPE below.
+ */
+let procedureReportType = PROCEDURE_REPORT_TYPES[0];
+
+export function setProcedureReportType(type) {
+  procedureReportType = PROCEDURE_REPORT_TYPES.includes(type) ? type : PROCEDURE_REPORT_TYPES[0];
+}
+
+export function getProcedureReportType() {
+  return procedureReportType;
+}
+
+/** Which Procedure Details list applies, per tab — see the three exports above. */
+export const PROCEDURE_DETAILS_BY_TYPE = {
+  Colonoscopy: COLONOSCOPY_PROCEDURE_DETAILS,
+  EGD: EGD_PROCEDURE_DETAILS,
+  Sigmoidoscopy: SIGMOIDOSCOPY_PROCEDURE_DETAILS,
+};
+
+/**
+ * Which entry in DIAGRAMS (js/screens/encounter.js) the Findings card draws,
+ * per tab. Colonoscopy and Sigmoidoscopy are two different diagrams, not one
+ * diagram two tabs share with half of it unclickable — see the 'sigmoid'
+ * entry in DIAGRAMS for why a flexible sigmoidoscope's own shorter
+ * illustration is a filtered COLON_SEGMENTS list rather than the full colon
+ * image again.
+ */
+export const DIAGRAM_BY_TYPE = {
+  Colonoscopy: 'colon',
+  EGD: 'egd',
+  Sigmoidoscopy: 'sigmoid',
+};
 import { PROCEDURE_CONSENT } from '../../data/procedure-encounter-run.js';
 
 /*
@@ -961,6 +1007,33 @@ export const ENCOUNTER_DOCS = {
   'procedure-report': {
     title: 'Procedure report',
     sections: [
+      /*
+       * AUDIT: the type switch itself (gap report row 36), drawn as a real
+       * tab strip rather than a select — confirmed against Dev screenshots
+       * of all three tabs: a 3-item strip (Colonoscopy/EGD/Sigmoidoscopy)
+       * sits directly under the document's Print/View PDF toolbar, with a
+       * "{Type} Report" heading repeated under it.
+       *
+       * `typeTabs: true` is a section flag read by docSectionMarkup rather
+       * than an ordinary field — <ui-tabs> is not one of the field-type
+       * renderers docFieldMarkup knows, the same reason `overview` and
+       * `history` are section flags rather than fields. The strip still
+       * carries `data-doc-field="procedureType"` so it flows through the
+       * document's one generic field-change listener exactly like an
+       * ordinary field does (see the `ui-tabs` branch there) — changing tabs
+       * is answering this field, not a second mechanism beside it.
+       *
+       * Every section below that varies by type — Bowel Preparation
+       * Assessment (Colonoscopy/Sigmoidoscopy only), Procedure Details
+       * (PROCEDURE_DETAILS_BY_TYPE) and the Biopsies/Specimens card's own
+       * title — reads getProcedureReportType() the same way, and all three
+       * are repainted together by refreshProcedureReportForType in
+       * js/screens/encounter.js when this strip changes.
+       */
+      {
+        id: 'type',
+        typeTabs: true,
+      },
       /* The tick carries the code it is claimed under — see `code` on a check
          in docSectionMarkup (js/screens/encounter.js), and the two lists
          themselves in data/. The id is keyed off the CPT rather than off a
@@ -1006,11 +1079,33 @@ export const ENCOUNTER_DOCS = {
        * typed code goes onto this report and no further. See pickerMarkup and
        * mountPicker in js/screens/encounter.js.
        */
+      /*
+       * AUDIT: "Procedures & Modifiers *" is a single collapsible card — and,
+       * re-confirmed against all three of Dev's per-type PDFs (Colonoscopy,
+       * EGD, Sigmoidoscopy) rather than just the one screenshot the first
+       * pass of this fix had, that card holds ONLY "Procedures performed".
+       * No separate Modifiers picker is visible in any of the three, and the
+       * original Dev inventory text never itemised one either — the card's
+       * own title just happens to say "& Modifiers" without a field under it
+       * yet. A section this spec briefly carried (`mergedInto: 'performed'`,
+       * folding a 'modifiers' picker into this same card) is removed rather
+       * than hidden: three independent confirmations is enough to stop
+       * guessing, and EGD_MODIFIERS/the modifier code list is still exactly
+       * where it was in data/procedure-intra.js if Dev ships the field later.
+       *
+       * `collapsible: true` is still read here even though nothing merges
+       * into this section any more — see sectionsMarkup in
+       * js/screens/encounter.js, which routes any collapsible section
+       * through mergedSectionMarkup (a "group" of one) rather than reserving
+       * the chevron for sections that have something merged into them.
+       */
       {
         id: 'performed',
-        title: 'Procedures performed',
+        title: 'Procedures & Modifiers',
+        collapsible: true,
+        pickerLabel: 'Procedures performed',
         picker: {
-          placeholder: 'Pick a procedure, or type a CPT or HCPCS code',
+          placeholder: 'Search procedures by CPT code or description...',
           typedNote: 'Not on the practice’s list — it goes on this report exactly as typed.',
         },
         checks: COLONOSCOPY_PROCEDURES_PERFORMED.map(({ code, label }) => ({
@@ -1019,73 +1114,95 @@ export const ENCOUNTER_DOCS = {
           label,
         })),
       },
-      {
-        id: 'modifiers',
-        title: 'Modifiers',
-        picker: {
-          placeholder: 'Pick a modifier, or type one',
-          typedNote: 'Not on the practice’s list — it goes on this report exactly as typed.',
-        },
-        checks: EGD_MODIFIERS.map(({ code, label }) => ({
-          id: `modifier-${code.toLowerCase()}`,
-          code,
-          label,
-        })),
-      },
+      /*
+       * AUDIT: the "Indication and preparation" card title and border do not
+       * exist on Dev's report — Diagnostic Indication, the ICD-10 search and
+       * (Colonoscopy/Sigmoidoscopy) the Bowel Prep fields sit unwrapped on
+       * the page, directly under the Procedures & Modifiers card, with no
+       * section heading over them. `bare: true` is read by docSectionMarkup
+       * to skip the card chrome and render just the field grid — see the
+       * note there.
+       */
       {
         id: 'indication',
-        title: 'Indication and preparation',
-        fields: [
-          {
-            key: 'indication',
-            type: 'textarea',
-            label: 'Diagnostic indication',
-            span: 2,
-            required: true,
-          },
-          /*
-           * AND THE SAME INDICATION AS SOMETHING THAT CAN BE CLAIMED AGAINST.
-           *
-           * The paragraph above says why the patient was scoped, in the
-           * endoscopist's own words, and it always will — "surveillance, two
-           * adenomas in 2023" is the sentence the next endoscopist wants. What
-           * it is not is a diagnosis code, and a report whose only statement
-           * of the indication is prose leaves the coder to derive one from it
-           * days later.
-           *
-           * So the codes are attached here, on the report, by the person who
-           * knows which they are. Typed rather than picked from a list: a
-           * dropdown of the practice's ten favourites is fine until the
-           * eleventh is needed, and the search matches on the code and on the
-           * words, so both "K21" and "reflux" reach the same line.
-           */
-          { key: 'icd', type: 'icd', label: 'ICD-10 diagnosis codes', span: 2 },
-          {
-            key: 'prepType',
-            type: 'select',
-            label: 'Bowel preparation assessment',
-            options: COLONOSCOPY_BOWEL_PREP_TYPES,
-            value: COLONOSCOPY_BOWEL_PREP_TYPES[0],
-          },
-          {
-            key: 'prepQuality',
-            type: 'select',
-            label: 'Bowel preparation quality',
-            options: COLONOSCOPY_BOWEL_PREP_QUALITY,
-          },
-        ],
+        bare: true,
+        /*
+         * AUDIT: Bowel Preparation Assessment is Colonoscopy/Sigmoidoscopy
+         * only — confirmed absent on EGD against Dev screenshots of all
+         * three tabs (gap report row 36). `get fields()` for the same reason
+         * 'details' below is one: the two prep fields have to drop out the
+         * instant the tab strip changes to EGD, not just on the next full
+         * document open.
+         */
+        get fields() {
+          const base = [
+            {
+              key: 'indication',
+              type: 'textarea',
+              label: 'Diagnostic indication',
+              span: 2,
+              required: true,
+            },
+            /*
+             * AND THE SAME INDICATION AS SOMETHING THAT CAN BE CLAIMED AGAINST.
+             *
+             * The paragraph above says why the patient was scoped, in the
+             * endoscopist's own words, and it always will — "surveillance, two
+             * adenomas in 2023" is the sentence the next endoscopist wants. What
+             * it is not is a diagnosis code, and a report whose only statement
+             * of the indication is prose leaves the coder to derive one from it
+             * days later.
+             *
+             * So the codes are attached here, on the report, by the person who
+             * knows which they are. Typed rather than picked from a list: a
+             * dropdown of the practice's ten favourites is fine until the
+             * eleventh is needed, and the search matches on the code and on the
+             * words, so both "K21" and "reflux" reach the same line.
+             */
+            { key: 'icd', type: 'icd', label: 'ICD-10 diagnosis codes', span: 2 },
+          ];
+          if (getProcedureReportType() === 'EGD') return base;
+          return [
+            ...base,
+            {
+              key: 'prepType',
+              type: 'select',
+              label: 'Bowel preparation assessment',
+              options: COLONOSCOPY_BOWEL_PREP_TYPES,
+              value: COLONOSCOPY_BOWEL_PREP_TYPES[0],
+            },
+            {
+              key: 'prepQuality',
+              type: 'select',
+              label: 'Bowel preparation quality',
+              options: COLONOSCOPY_BOWEL_PREP_QUALITY,
+            },
+          ];
+        },
       },
       {
         id: 'details',
         title: 'Procedure details',
-        /* The eight dropdowns, straight off the shared list — so a detail
-           recorded here means what it means on the other report. */
-        fields: COLONOSCOPY_PROCEDURE_DETAILS.map((detail) => ({
-          key: detail.id,
-          type: 'select',
-          label: detail.label,
-          options: detail.options,
-        })),
+        /*
+         * AUDIT: switched by Procedure Type (gap report row 36).
+         *
+         * `get fields()` rather than a plain array, so every read of this
+         * section — on first paint and again on refreshProcedureReportDetails
+         * in js/screens/encounter.js — asks PROCEDURE_DETAILS_BY_TYPE fresh
+         * rather than freezing the colonoscopy shape in at module load. That
+         * is what lets Depth Reached, Distension Method's wording, Extent of
+         * Examination and AI Used all change together when the type above
+         * does, without the three of them being declared three separate
+         * times.
+         */
+        get fields() {
+          return PROCEDURE_DETAILS_BY_TYPE[getProcedureReportType()].map((detail) => ({
+            key: detail.id,
+            type: 'select',
+            label: detail.label,
+            options: detail.options,
+          }));
+        },
       },
       /* =====================================================================
          FINDINGS ARE RECORDED ON THE BOWEL, NOT TYPED INTO A BOX.
@@ -1114,18 +1231,58 @@ export const ENCOUNTER_DOCS = {
         id: 'findings',
         title: 'Findings',
         note: 'Click a segment on the diagram to record findings at that location.',
-        /* Nothing but the diagram. Blood loss and complications used to sit
-           under it and are their own card now — see below for why. */
-        fields: [
-          {
-            key: 'findings',
-            type: 'diagram',
-            label: 'Findings',
-            span: 2,
-            required: true,
-            diagram: 'colon',
-          },
-        ],
+        /*
+         * AUDIT: switched by Procedure Type, the same way 'details' above is
+         * (gap report row 36, now closed). `diagram` names the DIAGRAMS entry
+         * js/screens/encounter.js's mountDiagram reads — `get fields()` so a
+         * tab change rebuilds this card against DIAGRAM_BY_TYPE rather than
+         * the colonoscopy diagram it was fixed to at module load.
+         */
+        get fields() {
+          return [
+            {
+              key: 'findings',
+              type: 'diagram',
+              label: 'Findings',
+              span: 2,
+              required: true,
+              diagram: DIAGRAM_BY_TYPE[getProcedureReportType()],
+            },
+          ];
+        },
+      },
+
+      /*
+       * AUDIT: a standalone Biopsies/Specimens table (gap report row 37),
+       * positioned right after Findings — confirmed against Dev screenshots
+       * of all three tabs, which carry this card immediately under the
+       * diagram and before Blood loss/complications.
+       *
+       * Distinct from the diagram above it (which records a biopsy as a
+       * checkbox nested inside one finding) and from the Pathology register
+       * three steps later (which tracks a pot once it is sent to the lab).
+       * See the long note on the 'biopsies' log in js/lib/encounter-logs.js
+       * for why this is a third, deliberately thin list rather than a
+       * duplicate of either.
+       *
+       * `get title()` so the card reads "{Type} Biopsies / Specimens" —
+       * Dev's own label on both its Colonoscopy and EGD screenshots — and
+       * stays correct the instant the tab strip changes, the same mechanism
+       * 'details' and 'indication' above use for their own type-dependent
+       * parts.
+       */
+      {
+        id: 'biopsies',
+        get title() {
+          return `${getProcedureReportType()} Biopsies / Specimens`;
+        },
+        note: 'Every specimen taken during this case, listed once, here — independent of the Findings diagram and of the Pathology log further down the run.',
+        log: 'biopsies',
+        /* Most diagnostic cases take nothing out of the patient — see the
+           note on paintDocFoot's log check in js/screens/encounter.js for why
+           this table opts out of the "an empty log is outstanding" rule the
+           anaesthesia order set relies on. */
+        logOptional: true,
       },
 
       /*

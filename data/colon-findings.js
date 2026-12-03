@@ -65,6 +65,35 @@ export const COLON_SEGMENTS = [
   { id: 'anus', label: 'Anus', hotspot: { left: 47.5, top: 93.8, width: 4, height: 5.6 } },
 ];
 
+/*
+ * AUDIT: Sigmoidoscopy's own segment list (gap report row 36), replacing an
+ * earlier pass that filtered COLON_SEGMENTS down to its four distal entries.
+ * Dev's real diagram — extracted from its DOM, exact path data and all —
+ * does not share COLON_SEGMENTS' vocabulary: it splits "descending colon"
+ * into three sub-segments, adds "Splenic flexure" as its own region, and has
+ * no separate "Anus" (Rectum is the last stop). Six segments, not four, and
+ * not a filter of the colon's eight — a sibling list, the same way
+ * EGD_SEGMENTS in data/egd-findings.js is.
+ *
+ * The hotspot boxes are the exact bounding box of each of Dev's six <path>
+ * shapes, computed from the `d` attributes Dev's own markup carries — not
+ * measured off a picture, because this time there is a real exported
+ * illustration to measure against (assets/img/sigmoid-diagram.svg, used
+ * verbatim) rather than an invisible overlay with no image underneath it.
+ * Plain rectangles, no `polygon` clip (contrast EGD_SEGMENTS' stomach
+ * entries): these six regions are stacked down the colon's own length with
+ * little horizontal overlap between neighbours, so a bounding box already
+ * lands on the shape it names.
+ */
+export const SIGMOID_SEGMENTS = [
+  { id: 'splenic-flexure', label: 'Splenic flexure', hotspot: { left: 14.3, top: 6.4, width: 52.6, height: 4.7 } },
+  { id: 'descending-proximal', label: 'Descending colon — Proximal', hotspot: { left: 55.4, top: 11.1, width: 11.7, height: 18.1 } },
+  { id: 'descending-mid', label: 'Descending colon — Mid', hotspot: { left: 55.1, top: 29.3, width: 11.7, height: 17.9 } },
+  { id: 'descending-distal', label: 'Descending colon — Distal', hotspot: { left: 55.4, top: 47.1, width: 12.9, height: 15.0 } },
+  { id: 'sigmoid', label: 'Sigmoid colon', hotspot: { left: 22.9, top: 62.1, width: 45.4, height: 19.1 } },
+  { id: 'rectum', label: 'Rectum', hotspot: { left: 21.7, top: 81.3, width: 15.4, height: 16.0 } },
+];
+
 /* --- Shared option lists ----------------------------------------------------
    Lists used by more than one finding type, named once so the two never drift
    apart. A polyp and an "Other" finding offer the same injection agents
@@ -104,16 +133,25 @@ export const TATTOO_TYPES = [
   'Methylene blue',
 ];
 
-/* The intervention card that hangs off a polyp. Lifted out because "Other"
-   carries the back half of it — a biopsy, an injection, a complication — with
-   the polypectomy and tattoo blocks that make no sense there left off. */
-const COLD_BIOPSY_GROUP = {
+/*
+ * The intervention card that hangs off a polyp. Lifted out because "Other"
+ * carries the back half of it — a biopsy, an injection, a complication — with
+ * the polypectomy and tattoo blocks that make no sense there left off.
+ *
+ * EXPORTED, along with NOTES_FIELD, so data/egd-findings.js can build the
+ * same intervention panel for a gastric or esophageal polyp without
+ * retyping it — a biopsy, an injection and a complication are the same
+ * three questions wherever the scope is pointed, and a stomach that asks
+ * them in different words is a stomach that disagrees with the colon about
+ * what "cold biopsy" means.
+ */
+export const COLD_BIOPSY_GROUP = {
   label: 'Cold Biopsy',
   icon: 'flask',
   fields: [{ kind: 'check', id: 'coldBiopsyTaken', label: 'Cold biopsy taken', boxed: false }],
 };
 
-const INJECTION_GROUP = {
+export const INJECTION_GROUP = {
   label: 'Injection',
   icon: 'stethoscope',
   fields: [
@@ -121,7 +159,7 @@ const INJECTION_GROUP = {
   ],
 };
 
-const COMPLICATION_GROUP = {
+export const COMPLICATION_GROUP = {
   label: 'Complication / Additional intervention',
   icon: 'warning',
   tone: 'warning',
@@ -136,7 +174,7 @@ const COMPLICATION_GROUP = {
   ],
 };
 
-const NOTES_FIELD = {
+export const NOTES_FIELD = {
   kind: 'textarea',
   id: 'notes',
   label: 'Description / notes',

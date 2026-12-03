@@ -427,15 +427,51 @@ export function findingsHtml(store, config) {
       </div>
 
       <div class="segf__canvas${store.showRegions ? ' segf__canvas--regions' : ''}" id="segfCanvas">
-        <img class="segf__image" src="${esc(config.image)}" alt="${esc(config.alt)}" />
-        ${segments
+        ${/*
+           * AUDIT: the image-frame wrapper (gap report row 36, the EGD and
+           * Sigmoidoscopy panels sized down after both came in far taller
+           * than the colon diagram). The frame, not the canvas, is what the
+           * hotspot percentages below are measured against — `max-height` +
+           * `max-width: 100%` on the image, with `width/height: auto`, is
+           * what caps every diagram at the same rendered height regardless
+           * of its own aspect ratio (a wide colon drawing, a tall duodenum
+           * loop, a taller-still distal-colon portrait) while still letting
+           * the browser compute its actual box, and the frame around it
+           * (display: inline-flex) shrink-wraps to exactly that box rather
+           * than staying the canvas's full width the way the image used to
+           * fill it. A canvas that stayed the image's old full-width size
+           * would put every percentage hotspot some distance from the
+           * now-narrower picture sitting centred inside it — the frame is
+           * what keeps "50% from the left of MY OWN box" meaning the same
+           * thing it always has. */ ''}
+        <div class="segf__image-frame">
+          <img class="segf__image" src="${esc(config.image)}" alt="${esc(config.alt)}" />
+          ${segments
           .map((segment) => {
             const count = counts.get(segment.id) ?? 0;
-            const { left, top, width, height } = segment.hotspot;
+            const { left, top, width, height, polygon } = segment.hotspot;
+            /*
+             * AUDIT: polygon hotspots (gap report row 36, the EGD diagram
+             * rebuilt to Dev's actual 12-segment markup). A rectangle is
+             * right for a bowel segment that more or less fills a box of its
+             * own — every COLON_SEGMENTS and sigmoid entry still is one —
+             * but Dev's own extracted SVG shows the stomach and duodenum
+             * carved into irregular, angled regions (the fundus's curve, the
+             * duodenum's bend), and a rectangle big enough to cover one of
+             * those also covers its neighbour. `clip-path` cuts the same
+             * rectangular button down to the segment's real outline without
+             * a second hotspot mechanism: `left/top/width/height` still
+             * place and size the button exactly as they always have, and
+             * `polygon`, where a segment names one, is a set of points
+             * WITHIN that box (0,0 its top-left corner, 100,100 its
+             * bottom-right) rather than a second coordinate system to keep
+             * in step with the first.
+             */
+            const clip = polygon ? ` clip-path:polygon(${esc(polygon)});` : '';
             return `<button type="button"
               class="segf__hotspot${count ? ' segf__hotspot--on' : ''}"
               data-open-segment="${esc(segment.id)}"
-              style="left:${left}%;top:${top}%;width:${width}%;height:${height}%"
+              style="left:${left}%;top:${top}%;width:${width}%;height:${height}%;${clip}"
               title="${esc(segment.label)}"
               aria-label="${esc(segment.label)}${count ? ` — ${count} finding${count === 1 ? '' : 's'}` : ''}">
               <span class="segf__hotspot-name">${esc(segment.label)}</span>
@@ -443,6 +479,7 @@ export function findingsHtml(store, config) {
             </button>`;
           })
           .join('')}
+        </div>
       </div>
 
       <p class="segf__legend">

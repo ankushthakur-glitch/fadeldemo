@@ -226,21 +226,57 @@
 .segf__regions-toggle--on { color: var(--color-brand-text); }
 .segf__regions-toggle .ui-icon { width: 1rem; height: 1rem; }
 
+/*
+ * AUDIT: the canvas now CENTRES a frame rather than being filled edge to
+ * edge by the image (gap report row 36) — see the note in
+ * js/lib/segment-findings.js on why the frame, not the canvas, is what the
+ * hotspot percentages are measured against. The colon diagram's own card
+ * is wide enough that this rarely shows — its frame usually fills the
+ * canvas exactly as the image used to — but EGD's and Sigmoidoscopy's
+ * narrower, taller drawings now sit in the middle of the same card width
+ * with the card's own background showing either side, rather than
+ * stretching a portrait drawing out to a landscape box's full width the
+ * way `width: 100%` always used to.
+ */
 .segf__canvas {
-  position: relative;
+  display: flex;
+  justify-content: center;
   border: var(--border-width-thin) solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-surface);
   overflow: hidden;
 }
 
+/* Shrink-wraps to the image's own rendered box (see .segf__image's
+   max-height/max-width below) — an inline flow root, not a block, is what
+   lets it come out narrower than the canvas around it rather than
+   stretching to fill it. Hotspot buttons are positioned absolutely within
+   THIS element, not the canvas, which is the whole reason it exists rather
+   than leaving the image a bare child of the canvas as before. */
+.segf__image-frame {
+  position: relative;
+  display: inline-flex;
+}
+
 /* The drawing is on white paper. Left to inherit the surface it would sit in
    a pale box in light mode and float on a dark one at night, where its own
    white background would read as a hard rectangle — so the picture keeps its
-   paper and the box around it keeps the theme. */
+   paper and the box around it keeps the theme.
+
+   `max-height` is the actual fix for the three Findings diagrams coming out
+   at three different heights: capped here rather than on the canvas, it
+   bounds whichever of the SVG's own two dimensions would otherwise make the
+   panel tallest — the colon drawing's width, EGD's duodenum loop, or
+   Sigmoidoscopy's portrait colon — to one shared figure, with `width: auto`
+   left to compute from it so none of the three distort. `max-width: 100%`
+   is the other half of the same contain behaviour, for a card narrow enough
+   (a smaller viewport) that the height cap alone would still let a wide
+   image overflow it. */
 .segf__image {
   display: block;
-  width: 100%;
+  max-width: 100%;
+  max-height: 22rem;
+  width: auto;
   height: auto;
   background-color: var(--color-base-white);
 }
